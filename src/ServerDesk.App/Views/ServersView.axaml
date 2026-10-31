@@ -141,8 +141,8 @@
       </Border>
 
       <Panel>
-        <ListBox x:Name="Rows" Classes="rows" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}"
-                 DoubleTapped="OnRowDoubleTapped">
+        <ListBox x:Name="Rows" Classes="rows" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" SelectionMode="Multiple"
+                 DoubleTapped="OnRowDoubleTapped" SelectionChanged="OnSelectionChanged" KeyDown="OnRowsKeyDown">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:ServerRowViewModel">
               <Border Classes="row" Classes.alt="{Binding IsAlternate}">
@@ -186,8 +186,24 @@
       </Panel>
     </DockPanel>
 
+    <!-- Several servers selected -->
+    <Border Grid.Column="1" Width="300" IsVisible="{Binding HasMultipleSelection}" Background="{DynamicResource ToolbarBrush}"
+            BorderBrush="{DynamicResource SepBrush}" BorderThickness="0.5,0,0,0">
+      <StackPanel Margin="16,18" Spacing="12">
+        <TextBlock Text="{Binding SelectionText}" FontSize="17" FontWeight="Bold" />
+        <TextBlock Text="Sunucuları kenar çubuğundaki bir gruba sürükleyerek taşıyabilirsiniz." FontSize="12" Classes="secondary" TextWrapping="Wrap" />
+        <Button Classes="ctl danger" Height="28" HorizontalAlignment="Stretch" CornerRadius="7" Command="{Binding DeleteCommand}"
+                ToolTip.Tip="Seçili sunucuları sil (⌫)">
+          <StackPanel Orientation="Horizontal" Spacing="5">
+            <TextBlock Classes="icon" Text="delete" FontSize="15" />
+            <TextBlock Text="Seçilenleri sil" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+    </Border>
+
     <!-- Selection panel -->
-    <Border Grid.Column="1" Width="300" IsVisible="{Binding HasSelection}" Background="{DynamicResource ToolbarBrush}"
+    <Border Grid.Column="1" Width="300" IsVisible="{Binding HasSingleSelection}" Background="{DynamicResource ToolbarBrush}"
             BorderBrush="{DynamicResource SepBrush}" BorderThickness="0.5,0,0,0">
       <ScrollViewer Padding="16,18">
         <StackPanel Spacing="16" DataContext="{Binding SelectedRow}" x:DataType="vm:ServerRowViewModel">
@@ -225,6 +241,22 @@
               <StackPanel Orientation="Horizontal" Spacing="5">
                 <TextBlock Classes="icon secondary" Text="info" FontSize="15" />
                 <TextBlock Text="Ayrıntılar" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Grid.Row="2" Classes="ctl" Height="28" HorizontalAlignment="Stretch" CornerRadius="7"
+                    Command="{Binding $parent[UserControl].((vm:ServersViewModel)DataContext).DuplicateCommand}" CommandParameter="{Binding}"
+                    ToolTip.Tip="Kopyasını düzenleyicide aç">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <TextBlock Classes="icon secondary" Text="content_copy" FontSize="15" />
+                <TextBlock Text="Çoğalt" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Grid.Row="2" Grid.Column="1" Classes="ctl danger" Height="28" HorizontalAlignment="Stretch" CornerRadius="7"
+                    Command="{Binding $parent[UserControl].((vm:ServersViewModel)DataContext).DeleteCommand}" CommandParameter="{Binding}"
+                    ToolTip.Tip="Sunucuyu sil (⌫)">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <TextBlock Classes="icon" Text="delete" FontSize="15" />
+                <TextBlock Text="Sil" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
           </Grid>

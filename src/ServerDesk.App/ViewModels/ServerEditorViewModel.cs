@@ -76,12 +76,18 @@ public sealed partial class ServerEditorViewModel : ObservableObject
     private readonly InventoryStore _store;
     private readonly Server? _original;
     private readonly Action<Server?> _close;
+    private readonly Func<Server, Task<bool>>? _deleteServer;
 
     /// <param name="server">Server to edit, or null to add one.</param>
     /// <param name="template">Prefill for a new server (Quick Connect save flow); ignored when editing.</param>
+    /// <param name="deleteServer">
+    /// Confirms and deletes the server (the shell's rule: the name on Production); returns whether it
+    /// did. Without it, Delete asks once more in the sheet.
+    /// </param>
     public ServerEditorViewModel(InventoryStore store, Server? server, Action<Server?> close, Server? template = null,
-        IReadOnlyList<CredentialOption>? credentials = null)
+        IReadOnlyList<CredentialOption>? credentials = null, Func<Server, Task<bool>>? deleteServer = null)
     {
+        _deleteServer = deleteServer;
         CredentialOptions = [new CredentialOption(null, "Kimlik yok"), .. credentials ?? []];
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(close);
@@ -99,10 +105,10 @@ public sealed partial class ServerEditorViewModel : ObservableObject
         Host = source?.Host ?? "";
         Environment = EnvironmentOptions.First(o => o.Value == (source?.Environment ?? ServerEnvironment.Unspecified));
         Os = OsOptions.First(o => o.Value == (source?.Os ?? ServerOs.Linux));
-        Group = GroupOptions.FirstOrDefault(g => g.Id == server?.GroupId) ?? GroupOptions[0];
-        Tags = server is null ? "" : string.Join(", ", server.TagIds.Select(id => tagNames.GetValueOrDefault(id)).OfType<string>());
+        Group = GroupOptions.FirstOrDefault(g => g.Id == source?.GroupId) ?? GroupOptions[0];
+        Tags = source is null ? "" : string.Join(", ", source.TagIds.Select(id => tagNames.GetValueOrDefault(id)).OfType<string>());
         IsFavorite = server?.IsFavorite ?? false;
-        Notes = server?.Notes ?? "";
+        Notes = source?.Notes ?? "";
         foreach (var endpoint in source?.Endpoints ?? [new ServerEndpoint(Guid.NewGuid(), EndpointProtocol.Ssh, 22, null, null)])
             Endpoints.Add(new EndpointEditorViewModel(endpoint, ProtocolOptions, CredentialOptions));
     }
@@ -246,6 +252,11 @@ public sealed partial class ServerEditorViewModel : ObservableObject
     private async Task DeleteAsync()
     {
         if (_original is null) return;
+        if (_deleteServer is not null)
+        {
+            if (await _deleteServer(_original)) _close(null);
+            return;
+        }
         if (!IsConfirmingDelete)
         {
             IsConfirmingDelete = true;

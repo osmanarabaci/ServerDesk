@@ -85,22 +85,32 @@
               <ItemsControl ItemsSource="{Binding Workspaces}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:WorkspaceListItem">
-                    <Button Classes="ghost" Height="26" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="8,0" Margin="0,0,0,1"
-                            Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).RestoreWorkspaceCommand}" CommandParameter="{Binding}"
-                            ToolTip.Tip="Workspace’i geri yükle">
-                      <Button.ContextMenu>
-                        <ContextMenu>
-                          <MenuItem Header="Geri yükle" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).RestoreWorkspaceCommand}" CommandParameter="{Binding}" />
-                          <MenuItem Header="Sil" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).DeleteWorkspaceCommand}" CommandParameter="{Binding}" />
-                        </ContextMenu>
-                      </Button.ContextMenu>
-                      <Grid ColumnDefinitions="26,*,Auto">
-                        <TextBlock Classes="icon secondary" Text="space_dashboard" FontSize="16" HorizontalAlignment="Left" />
-                        <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                                   Foreground="{DynamicResource LabelBrush}" />
-                        <TextBlock Grid.Column="2" Text="{Binding Count}" FontSize="11" Classes="tertiary" VerticalAlignment="Center" />
-                      </Grid>
-                    </Button>
+                    <Panel x:Name="WorkspaceRow" Margin="0,0,0,1">
+                      <Button Classes="ghost" Height="26" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="8,0"
+                              Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).RestoreWorkspaceCommand}" CommandParameter="{Binding}"
+                              ToolTip.Tip="Workspace’i geri yükle (sağ tık: diğer işlemler)">
+                        <Button.ContextMenu>
+                          <ContextMenu>
+                            <MenuItem Header="Geri yükle" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).RestoreWorkspaceCommand}" CommandParameter="{Binding}" />
+                            <MenuItem Header="Yeniden adlandır…" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).RenameWorkspaceCommand}" CommandParameter="{Binding}" />
+                            <Separator />
+                            <MenuItem Header="Sil" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).DeleteWorkspaceCommand}" CommandParameter="{Binding}" />
+                          </ContextMenu>
+                        </Button.ContextMenu>
+                        <Grid ColumnDefinitions="26,*,Auto,22">
+                          <TextBlock Classes="icon secondary" Text="space_dashboard" FontSize="16" HorizontalAlignment="Left" />
+                          <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                     Foreground="{DynamicResource LabelBrush}" />
+                          <TextBlock Grid.Column="2" Text="{Binding Count}" FontSize="11" Classes="tertiary" VerticalAlignment="Center" />
+                        </Grid>
+                      </Button>
+                      <!-- Shown on hover; a sibling of the row button, so clicking it does not restore. -->
+                      <Button Classes="ghost icon" Width="20" Height="20" Padding="0" Margin="0,0,4,0" HorizontalAlignment="Right" VerticalAlignment="Center"
+                              IsVisible="{Binding #WorkspaceRow.IsPointerOver}" ToolTip.Tip="Workspace’i sil"
+                              Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).DeleteWorkspaceCommand}" CommandParameter="{Binding}">
+                        <TextBlock Classes="icon secondary" Text="close" FontSize="14" />
+                      </Button>
+                    </Panel>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
@@ -108,12 +118,27 @@
                          TextWrapping="Wrap" IsVisible="{Binding !Workspaces.Count}" />
             </StackPanel>
 
-            <StackPanel IsVisible="{Binding Groups.Count}">
-              <TextBlock Classes="section" Text="Gruplar" Margin="8,0,8,4" />
-              <ListBox Classes="sidebar" ItemsSource="{Binding Groups}" SelectedItem="{Binding SelectedGroup}">
+            <StackPanel>
+              <Grid ColumnDefinitions="*,Auto" Margin="8,0,4,4">
+                <TextBlock Classes="section" Text="Gruplar" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Classes="ghost icon" Width="20" Height="20" Padding="0" Command="{Binding NewGroupCommand}"
+                        ToolTip.Tip="Yeni grup (sağ tık bir grupta: alt grup, yeniden adlandır, sil)">
+                  <TextBlock Classes="icon secondary" Text="add" FontSize="15" />
+                </Button>
+              </Grid>
+              <ListBox x:Name="GroupList" Classes="sidebar" ItemsSource="{Binding Groups}" SelectedItem="{Binding SelectedGroup}"
+                       DragDrop.AllowDrop="True">
                 <ListBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:GroupItem">
-                    <Grid ColumnDefinitions="26,*,Auto" Height="26" Margin="{Binding Indent}">
+                    <Grid ColumnDefinitions="26,*,Auto" Height="26" Margin="{Binding Indent}" Background="Transparent">
+                      <Grid.ContextMenu>
+                        <ContextMenu>
+                          <MenuItem Header="Alt grup ekle…" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).NewSubgroupCommand}" CommandParameter="{Binding}" />
+                          <MenuItem Header="Yeniden adlandır…" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).RenameGroupCommand}" CommandParameter="{Binding}" />
+                          <Separator />
+                          <MenuItem Header="Grubu sil…" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).DeleteGroupCommand}" CommandParameter="{Binding}" />
+                        </ContextMenu>
+                      </Grid.ContextMenu>
                       <TextBlock Classes="icon secondary" Text="folder" FontSize="16" HorizontalAlignment="Left" />
                       <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                       <TextBlock Grid.Column="2" Text="{Binding Count}" FontSize="11" Classes="tertiary" VerticalAlignment="Center" />
@@ -121,6 +146,8 @@
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>
+              <TextBlock Text="Sunucuları gruplamak için + ile grup oluşturun, sonra sunucuları gruba sürükleyin" FontSize="11.5" Classes="tertiary"
+                         Margin="8,2" TextWrapping="Wrap" IsVisible="{Binding !Groups.Count}" />
             </StackPanel>
           </StackPanel>
         </ScrollViewer>

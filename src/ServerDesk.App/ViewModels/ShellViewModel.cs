@@ -291,13 +291,8 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
                 ShowToast(wasNew ? $"{saved.Name} envantere eklendi" : $"{saved.Name} kaydedildi");
                 Servers.Select(saved.Id);
             }
-            else if (server is not null && _store.Find(server.Id) is null)
-            {
-                ShowToast($"{server.Name} silindi");
-                if (CurrentPage == Page.Detail) Go(Page.Servers);
-            }
-            UpdateTitle();
-        }, template, CredentialOptions());
+            UpdateTitle(); // a deleted server: DeleteServersAsync has shown the toast and left its page
+        }, template, CredentialOptions(), deleteServer: s => DeleteServersAsync([s]));
 
     public void OpenSftp(Guid serverId)
     {
@@ -703,6 +698,149 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
         if (item is null) return;
         await _store.DeleteWorkspaceAsync(item.Id);
         ShowToast($"“{item.Name}” silindi");
+    }
+
+    [RelayCommand]
+    private async Task RenameWorkspaceAsync(WorkspaceListItem? item)
+    {
+        if (item is null) return;
+        var name = await PromptAsync(new NamePromptViewModel($"“{item.Name}” yeniden adlandır", "Kaydet", item.Name, n =>
+            n.Trim().Length == 0 ? "Bir ad girin."
+            : _store.UserWorkspaces.Any(w => w.Id != item.Id && string.Equals(w.Name, n.Trim(), StringComparison.OrdinalIgnoreCase))
+                ? "Bu adda bir workspace zaten var." : null));
+        if (name is null || name.Trim() == item.Name) return;
+        try
+        {
+            await _store.RenameWorkspaceAsync(item.Id, name);
+        }
+        catch (InventoryConflictException ex)
+        {
+            ShowToast(ex.Message);
+        }
+    }
+
+    // --- Groups ---------------------------------------------------------------------------------
+
+    [RelayCommand]
+    private Task NewGroupAsync() => CreateGroupAsync(null);
+
+    [RelayCommand]
+    private Task NewSubgroupAsync(GroupItem? parent) => parent is null ? Task.CompletedTask : CreateGroupAsync(parent.Id);
+
+    private async Task CreateGroupAsync(Guid? parentId)
+    {
+        var title = parentId is null ? "Yeni grup" : $"“{_store.Search.GroupPath(parentId)}” altında yeni grup";
+        var name = await PromptAsync(new NamePromptViewModel(title, "Oluştur", "", n => _store.CheckGroupName(parentId, n)));
+        if (name is null) return;
+        try
+        {
+            await _store.CreateGroupAsync(parentId, name);
+        }
+        catch (InventoryConflictException ex)
+        {
+            ShowToast(ex.Message);
+        }
+    }
+
+    [RelayCommand]
+    private async Task RenameGroupAsync(GroupItem? item)
+    {
+        if (item is null || _store.Snapshot.Groups.FirstOrDefault(g => g.Id == item.Id) is not { } group) return;
+        var name = await PromptAsync(new NamePromptViewModel($"“{group.Name}” yeniden adlandır", "Kaydet", group.Name,
+            n => _store.CheckGroupName(group.ParentId, n, renaming: group.Id)));
+        if (name is null || name.Trim() == group.Name) return;
+        try
+        {
+            await _store.RenameGroupAsync(group.Id, name);
+        }
+        catch (InventoryConflictException ex)
+        {
+            ShowToast(ex.Message);
+        }
+    }
+
+    [RelayCommand]
+    private async Task DeleteGroupAsync(GroupItem? item)
+    {
+        if (item is null || _store.Snapshot.Groups.FirstOrDefault(g => g.Id == item.Id) is not { } group) return;
+        var servers = _store.Snapshot.Servers.Count(s => s.GroupId == group.Id);
+        var subgroups = _store.Snapshot.Groups.Count(g => g.ParentId == group.Id);
+        var target = group.ParentId is null ? "Grupsuz" : _store.Search.GroupPath(group.ParentId);
+        var moved = (servers, subgroups) switch
+        {
+            (0, 0) => "Grup boş.",
+            (_, 0) => $"{servers} sunucu “{target}” altına taşınacak.",
+            (0, _) => $"{subgroups} alt grup “{target}” altına taşınacak.",
+            _ => $"{servers} sunucu ve {subgroups} alt grup “{target}” altına taşınacak.",
+        };
+        if (!await PromptAsync(new CriticalConfirmViewModel(group.Name, $"“{group.Name}” grubu silinsin mi?", _store.Search.GroupPath(group.Id), "Grubu sil",
+                requireTyping: false, lead: $"{moved} Hiçbir sunucu silinmez.")))
+            return;
+        try
+        {
+            await _store.DeleteGroupAsync(group.Id);
+            ShowToast($"“{group.Name}” grubu silindi");
+        }
+        catch (InventoryConflictException ex)
+        {
+            ShowToast(ex.Message);
+        }
+    }
+
+    /// <summary>Drop target of the server list: moves the dragged servers into the group.</summary>
+    public async Task MoveServersAsync(IReadOnlyCollection<Guid> serverIds, Guid groupId)
+    {
+        ArgumentNullException.ThrowIfNull(serverIds);
+        if (serverIds.Count == 0) return;
+        await _store.MoveServersAsync(serverIds, groupId);
+        ShowToast(serverIds.Count == 1 && _store.Find(serverIds.First()) is { } one
+            ? $"{one.Name} → {_store.Search.GroupPath(groupId)}"
+            : $"{serverIds.Count} sunucu → {_store.Search.GroupPath(groupId)}");
+    }
+
+    // --- Servers --------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Deletes servers after a confirmation; with a Production server among them the name (or, for
+    /// several, the count phrase) must be typed. Vault credentials stay.
+    /// </summary>
+    public async Task<bool> DeleteServersAsync(IReadOnlyList<Server> servers)
+    {
+        ArgumentNullException.ThrowIfNull(servers);
+        if (servers.Count == 0) return false;
+        var production = servers.Any(s => s.Environment == ServerEnvironment.Production);
+        const int Listed = 8;
+        var names = string.Join("\n", servers.Take(Listed).Select(s => s.Name))
+            + (servers.Count > Listed ? $"\n… ve {servers.Count - Listed} sunucu daha" : "");
+        const string Note = "Bağlantıları ve etiket bağları silinir; kasadaki kimlik profilleri kalır. Workspace’lerde bu sunucuların sekmeleri atlanır.";
+        var confirm = servers.Count == 1
+            ? new CriticalConfirmViewModel(servers[0].Name, $"“{servers[0].Name}” silinsin mi?", names, "Sunucuyu sil", production,
+                production ? null : Note)
+            : new CriticalConfirmViewModel($"{servers.Count} sunucuyu sil", $"{servers.Count} sunucu silinsin mi?", names, "Sunucuları sil", production,
+                production ? $"Aralarında Production sunucuları var. {Note}" : Note);
+        if (!await PromptAsync(confirm)) return false;
+
+        await _store.DeleteServersAsync(servers.Select(s => s.Id).ToList());
+        ShowToast(servers.Count == 1 ? $"{servers[0].Name} silindi" : $"{servers.Count} sunucu silindi");
+        if (CurrentPage == Page.Detail && CurrentContent is ServerDetailViewModel { Row: { } shown } && servers.Any(s => s.Id == shown.Id)) Go(Page.Servers);
+        return true;
+    }
+
+    /// <summary>Opens the editor with a copy (new ids, name "…-kopya"); nothing is saved until the user saves.</summary>
+    public void DuplicateServer(Server server)
+    {
+        ArgumentNullException.ThrowIfNull(server);
+        var name = server.Name + "-kopya";
+        for (var i = 2; _store.Snapshot.Servers.Any(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase)); i++)
+            name = $"{server.Name}-kopya-{i}";
+        var copy = server with
+        {
+            Id = Guid.NewGuid(),
+            Name = name,
+            IsFavorite = false,
+            Endpoints = server.Endpoints.Select(e => e with { Id = Guid.NewGuid() }).ToList(),
+        };
+        OpenEditor(null, copy);
     }
 
     [RelayCommand]

@@ -55,7 +55,7 @@ public sealed partial class ServersViewModel : ObservableObject
     public partial string Query { get; set; } = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasSelection))]
+    [NotifyPropertyChangedFor(nameof(HasSelection), nameof(HasSingleSelection))]
     public partial ServerRowViewModel? SelectedRow { get; set; }
 
     [ObservableProperty]
@@ -68,6 +68,26 @@ public sealed partial class ServersViewModel : ObservableObject
     public partial bool HasNoMatches { get; set; }
 
     public bool HasSelection => SelectedRow is not null;
+
+    /// <summary>Rows selected in the list (several with ⌘/Ctrl or Shift); the panel shows them when more than one.</summary>
+    public IReadOnlyList<ServerRowViewModel> SelectedRows { get; private set; } = [];
+
+    public bool HasMultipleSelection => SelectedRows.Count > 1;
+
+    public bool HasSingleSelection => HasSelection && !HasMultipleSelection;
+
+    public string SelectionText => $"{SelectedRows.Count} sunucu seçili";
+
+    /// <summary>Called by the view when the list selection changes.</summary>
+    public void SetSelectedRows(IReadOnlyList<ServerRowViewModel> rows)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        SelectedRows = rows;
+        OnPropertyChanged(nameof(SelectedRows));
+        OnPropertyChanged(nameof(HasMultipleSelection));
+        OnPropertyChanged(nameof(HasSingleSelection));
+        OnPropertyChanged(nameof(SelectionText));
+    }
 
     public bool HasGroupFilter => GroupFilter is not null;
 
@@ -142,6 +162,21 @@ public sealed partial class ServersViewModel : ObservableObject
     private void Edit(ServerRowViewModel? row)
     {
         if (row is not null) _navigator.OpenEditor(row.Server);
+    }
+
+    [RelayCommand]
+    private void Duplicate(ServerRowViewModel? row)
+    {
+        if (row is not null) _navigator.DuplicateServer(row.Server);
+    }
+
+    /// <summary>Deletes the given row, or the whole selection when the row is part of it (or none is given).</summary>
+    [RelayCommand]
+    private async Task DeleteAsync(ServerRowViewModel? row)
+    {
+        var rows = row is null || SelectedRows.Contains(row) ? SelectedRows : [row];
+        if (rows.Count == 0 && SelectedRow is { } single) rows = [single];
+        await _navigator.DeleteServersAsync(rows.Select(r => r.Server).ToList());
     }
 
     [RelayCommand]

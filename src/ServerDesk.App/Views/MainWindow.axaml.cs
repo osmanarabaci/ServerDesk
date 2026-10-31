@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using ServerDesk.App.ViewModels;
 
 namespace ServerDesk.App.Views;
@@ -11,6 +12,8 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         AddHandler(KeyDownEvent, OnShortcut, RoutingStrategies.Tunnel);
+        DragDrop.AddDragOverHandler(GroupList, OnGroupDragOver);
+        DragDrop.AddDropHandler(GroupList, OnGroupDrop);
         DataContextChanged += (_, _) =>
         {
             if (Shell is { } shell) shell.KeyFilePicker = PickKeyFileAsync;
@@ -36,6 +39,21 @@ public sealed partial class MainWindow : Window
     }
 
     private ShellViewModel? Shell => DataContext as ShellViewModel;
+
+    private static GroupItem? GroupAt(object? source) =>
+        (source as Avalonia.Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true)?.DataContext as GroupItem;
+
+    /// <summary>Servers dragged from the list can be dropped on a group in the sidebar.</summary>
+    private void OnGroupDragOver(object? sender, DragEventArgs e) =>
+        e.DragEffects = e.DataTransfer.Contains(ServersView.ServersFormat) && GroupAt(e.Source) is not null ? DragDropEffects.Move : DragDropEffects.None;
+
+    private async void OnGroupDrop(object? sender, DragEventArgs e)
+    {
+        if (Shell is not { } shell || GroupAt(e.Source) is not { } group || e.DataTransfer.TryGetValue(ServersView.ServersFormat) is not { } ids) return;
+        var serverIds = ids.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(id => Guid.TryParse(id, out var g) ? g : Guid.Empty)
+            .Where(g => g != Guid.Empty).ToList();
+        await shell.MoveServersAsync(serverIds, group.Id);
+    }
 
     /// <summary>The extended title bar has no system drag area under our content: drag from empty header space.</summary>
     private void OnDragAreaPressed(object? sender, PointerPressedEventArgs e)

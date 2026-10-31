@@ -12,6 +12,12 @@ public interface IShellNavigator
 
     void ShowToast(string message);
 
+    /// <summary>Asks for confirmation (the name on Production) and deletes; returns whether it did.</summary>
+    Task<bool> DeleteServersAsync(IReadOnlyList<Server> servers);
+
+    /// <summary>Opens the server sheet with an unsaved copy of the server.</summary>
+    void DuplicateServer(Server server);
+
     /// <summary>Opens the SFTP page connected to the server.</summary>
     void OpenSftp(Guid serverId);
 
