@@ -90,7 +90,7 @@ Installers are published on the [Releases page](https://github.com/osmanarabaci/
 
 | Platform | Package |
 |---|---|
-| macOS (Apple Silicon) | `ServerDesk-osx-arm64-Setup.pkg` |
+| macOS (Apple Silicon) | `ServerDesk-osx-arm64-Setup.pkg` (installs into `~/Applications`, no administrator password) |
 | Windows 10/11 (x64) | `ServerDesk-win-x64-Setup.exe` |
 
 > [!IMPORTANT]

@@ -90,7 +90,7 @@ Kurulum paketleri [Releases sayfasında](https://github.com/osmanarabaci/ServerD
 
 | Platform | Paket |
 |---|---|
-| macOS (Apple Silicon) | `ServerDesk-osx-arm64-Setup.pkg` |
+| macOS (Apple Silicon) | `ServerDesk-osx-arm64-Setup.pkg` (`~/Applications` içine kurulur, yönetici parolası gerekmez) |
 | Windows 10/11 (x64) | `ServerDesk-win-x64-Setup.exe` |
 
 > [!IMPORTANT]

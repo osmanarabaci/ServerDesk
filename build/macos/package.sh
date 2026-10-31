@@ -32,4 +32,6 @@ else
   echo "SIGN_APP_IDENTITY not set: ad-hoc signed, not notarized (local testing only)." >&2
 fi
 cd "$ROOT" && dotnet tool restore >/dev/null && dotnet vpk "$@"
+# Installs into ~/Applications without an administrator password (updates then need none either).
+"$ROOT/build/macos/per_user_pkg.sh" "$OUT/ServerDesk-osx-arm64-Setup.pkg"
 echo "Release files: $OUT"
