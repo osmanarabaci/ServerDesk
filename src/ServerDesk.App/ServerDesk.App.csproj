@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <AvaloniaResource Include="Assets/**" Exclude="Assets/**/*.md" />
+    <InternalsVisibleTo Include="ServerDesk.App.Tests" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\ServerDesk.Core\ServerDesk.Core.csproj" />

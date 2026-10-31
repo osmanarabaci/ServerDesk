@@ -59,6 +59,21 @@ public sealed class InventoryStore
         return ids;
     }
 
+    /// <summary>Endpoints that use the vault credential.</summary>
+    public int CountCredentialUsage(Guid credentialId) =>
+        Snapshot.Servers.Sum(s => s.Endpoints.Count(e => e.CredentialId == credentialId));
+
+    /// <summary>Clears the credential from every endpoint that uses it (before the credential is deleted).</summary>
+    public async Task UnassignCredentialAsync(Guid credentialId)
+    {
+        foreach (var server in Snapshot.Servers.Where(s => s.Endpoints.Any(e => e.CredentialId == credentialId)).ToList())
+        {
+            var endpoints = server.Endpoints.Select(e => e.CredentialId == credentialId ? e with { CredentialId = null } : e).ToList();
+            await _repository.SaveServerAsync(server with { Endpoints = endpoints, UpdatedAt = DateTimeOffset.Now }).ConfigureAwait(true);
+        }
+        await ReloadAsync().ConfigureAwait(true);
+    }
+
     public async Task DeleteServerAsync(Guid id)
     {
         await _repository.DeleteServerAsync(id).ConfigureAwait(true);

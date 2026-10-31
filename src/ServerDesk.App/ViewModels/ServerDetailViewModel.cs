@@ -14,9 +14,11 @@ public sealed partial class ServerDetailViewModel : ObservableObject
 {
     private readonly InventoryStore _store;
     private readonly IShellNavigator _navigator;
+    private readonly VaultService? _vault;
 
-    public ServerDetailViewModel(InventoryStore store, IShellNavigator navigator, Guid serverId)
+    public ServerDetailViewModel(InventoryStore store, IShellNavigator navigator, Guid serverId, VaultService? vault = null)
     {
+        _vault = vault;
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(navigator);
         _store = store;
@@ -58,8 +60,8 @@ public sealed partial class ServerDetailViewModel : ObservableObject
         new InfoPair("Güncellendi", Row.Server.UpdatedAt.ToLocalTime().ToString("d MMM yyyy HH:mm", CultureInfo.GetCultureInfo("tr-TR"))),
     ];
 
-    private static string Credential(ServerEndpoint endpoint) =>
-        endpoint.CredentialId is null ? "kimlik atanmamış" : "kasadaki kimlik";
+    private string Credential(ServerEndpoint endpoint) =>
+        endpoint.CredentialId is null ? "kimlik atanmamış" : _vault?.DisplayName(endpoint.CredentialId) ?? "kasada bulunamadı";
 
     private void Load()
     {

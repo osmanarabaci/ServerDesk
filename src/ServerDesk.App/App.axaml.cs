@@ -56,6 +56,8 @@ public sealed partial class App : Application
         services.AddSingleton<IInventoryRepository, SqliteInventoryRepository>();
         services.AddSingleton<InventoryStore>();
         services.AddSingleton<VaultService>();
+        services.AddSingleton(sp => new ClipboardService(() =>
+            (Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow?.Clipboard));
         services.AddSingleton<ShellViewModel>();
         return services.BuildServiceProvider(new ServiceProviderOptions
         {

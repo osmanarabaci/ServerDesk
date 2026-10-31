@@ -4,7 +4,7 @@
              x:Class="ServerDesk.App.Views.ServerEditorSheet"
              x:DataType="vm:ServerEditorViewModel">
   <!-- Not in the design: built in the Quick Connect sheet's language (440px sheet, 110px label column). -->
-  <Border Classes="sheet" Width="500">
+  <Border Classes="sheet" Width="560">
     <StackPanel Spacing="14">
       <StackPanel Spacing="3">
         <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="Bold" />
@@ -47,14 +47,19 @@
           <ItemsControl ItemsSource="{Binding Endpoints}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:EndpointEditorViewModel">
-                <Grid ColumnDefinitions="140,80,Auto" ColumnSpacing="8" Margin="0,0,0,6">
+                <Grid ColumnDefinitions="110,64,*,Auto" ColumnSpacing="8" Margin="0,0,0,6">
                   <ComboBox Classes="field" ItemsSource="{Binding Protocols}" SelectedItem="{Binding Protocol}">
                     <ComboBox.ItemTemplate>
                       <DataTemplate x:DataType="vm:ProtocolOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
                     </ComboBox.ItemTemplate>
                   </ComboBox>
                   <TextBox Grid.Column="1" Classes="field mono" Text="{Binding Port}" PlaceholderText="port" />
-                  <Button Grid.Column="2" Classes="ghost" Width="24" Height="24"
+                  <ComboBox Grid.Column="2" Classes="field" ItemsSource="{Binding Credentials}" SelectedItem="{Binding Credential}" ToolTip.Tip="Kimlik profili">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:CredentialOption"><TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" /></DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                  <Button Grid.Column="3" Classes="ghost" Width="24" Height="24"
                           Command="{Binding $parent[UserControl].((vm:ServerEditorViewModel)DataContext).RemoveEndpointCommand}"
                           CommandParameter="{Binding}" ToolTip.Tip="Bağlantıyı kaldır">
                     <TextBlock Classes="icon" Text="close" FontSize="15" />
@@ -70,7 +75,7 @@
               <TextBlock Text="Bağlantı ekle" FontSize="12" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
-          <TextBlock Text="Kimlik bilgileri kasadan atanır (sonraki adım)." FontSize="11" Classes="tertiary" />
+          <TextBlock Text="Kimlikler kasadaki profillerden seçilir; yönetmek için kenar çubuğundaki kasa satırı (⌘⇧K)." FontSize="11" Classes="tertiary" TextWrapping="Wrap" />
         </StackPanel>
 
         <TextBlock Grid.Row="6" Classes="formlabel" Text="Notlar" VerticalAlignment="Top" Margin="0,5,0,0" />

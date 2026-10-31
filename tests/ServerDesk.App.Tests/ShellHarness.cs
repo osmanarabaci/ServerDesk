@@ -22,8 +22,10 @@ internal sealed class ShellHarness : IAsyncDisposable
         Database = new SqliteDatabase(paths.Database);
         Store = new InventoryStore(new SqliteInventoryRepository(Database));
         Vault = new VaultService(paths);
-        Shell = new ShellViewModel(Store, Vault);
-        Window = new MainWindow { DataContext = Shell, Width = 1280, Height = 800 };
+        Window = new MainWindow { Width = 1280, Height = 800 };
+        Clipboard = new ClipboardService(() => Window.Clipboard);
+        Shell = new ShellViewModel(Store, Vault, Clipboard);
+        Window.DataContext = Shell;
     }
 
     public SqliteDatabase Database { get; }
@@ -33,6 +35,8 @@ internal sealed class ShellHarness : IAsyncDisposable
     public VaultService Vault { get; }
 
     public ShellViewModel Shell { get; }
+
+    public ClipboardService Clipboard { get; }
 
     public MainWindow Window { get; }
 

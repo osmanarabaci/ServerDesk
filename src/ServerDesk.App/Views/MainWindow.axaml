@@ -26,14 +26,19 @@
         </Border>
 
         <!-- Vault status -->
-        <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0.5,0,0" Padding="14,10">
-          <Grid ColumnDefinitions="Auto,*,Auto">
+        <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0.5,0,0" Padding="6,4,14,4">
+          <Grid ColumnDefinitions="*,Auto">
+            <Button Classes="ghost" Padding="8,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                    Command="{Binding OpenCredentialsCommand}" ToolTip.Tip="Kimlik profilleri (⌘⇧K)">
+              <Grid ColumnDefinitions="Auto,*">
             <TextBlock Classes="icon" Text="lock_open" Foreground="{StaticResource OnlineBrush}" Margin="0,0,8,0" />
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
               <TextBlock Text="Kasa açık" FontSize="12" FontWeight="SemiBold" />
               <TextBlock Text="{Binding VaultText}" FontSize="11" Classes="secondary" />
             </StackPanel>
-            <Button Grid.Column="2" Classes="ctl" Height="24" Padding="9,0" Content="Kilitle"
+              </Grid>
+            </Button>
+            <Button Grid.Column="1" Classes="ctl" Height="24" Padding="9,0" Content="Kilitle"
                     Command="{Binding LockNowCommand}" ToolTip.Tip="Kasayı kilitle (⌘L)" />
           </Grid>
         </Border>
@@ -161,6 +166,7 @@
         <ContentControl.DataTemplates>
           <DataTemplate DataType="vm:ServerEditorViewModel"><views:ServerEditorSheet /></DataTemplate>
           <DataTemplate DataType="vm:QuickConnectViewModel"><views:QuickConnectSheet /></DataTemplate>
+          <DataTemplate DataType="vm:CredentialsViewModel"><views:CredentialsSheet /></DataTemplate>
         </ContentControl.DataTemplates>
       </ContentControl>
     </Grid>

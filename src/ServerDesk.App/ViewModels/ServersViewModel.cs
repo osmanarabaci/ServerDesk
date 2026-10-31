@@ -13,9 +13,12 @@ public sealed partial class ServersViewModel : ObservableObject
 {
     private readonly InventoryStore _store;
     private readonly IShellNavigator _navigator;
+    private readonly VaultService? _vault;
 
-    public ServersViewModel(InventoryStore store, IShellNavigator navigator)
+    public ServersViewModel(InventoryStore store, IShellNavigator navigator, VaultService? vault = null)
     {
+        _vault = vault;
+        if (vault is not null) vault.CredentialsChanged += (_, _) => Refresh();
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(navigator);
         _store = store;
@@ -93,7 +96,7 @@ public sealed partial class ServersViewModel : ObservableObject
         {
             var server = servers[i];
             var tags = string.Join(" · ", server.TagIds.Select(id => tagNames.GetValueOrDefault(id)).OfType<string>());
-            Rows.Add(new ServerRowViewModel(server, search.GroupPath(server.GroupId), tags, i % 2 == 1));
+            Rows.Add(new ServerRowViewModel(server, search.GroupPath(server.GroupId), tags, i % 2 == 1, id => _vault?.DisplayName(id)));
         }
 
         SelectedRow = Rows.FirstOrDefault(r => r.Id == selectedId) ?? Rows.FirstOrDefault();

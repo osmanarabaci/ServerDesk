@@ -15,15 +15,33 @@ public sealed partial class QuickConnectViewModel : ObservableObject
     private readonly Action<string> _toast;
     private readonly Action _close;
 
-    public QuickConnectViewModel(Action<Server> saveToInventory, Action<string> toast, Action close)
+    public QuickConnectViewModel(Action<Server> saveToInventory, Action<string> toast, Action close,
+        IReadOnlyList<CredentialOption>? profiles = null, Func<Guid, string?>? profileUser = null)
     {
+        Profiles = profiles ?? [];
+        _profileUser = profileUser ?? (_ => null);
         _saveToInventory = saveToInventory;
         _toast = toast;
         _close = close;
         Protocol = Protocols[0];
     }
 
+    private readonly Func<Guid, string?> _profileUser;
+
     public IReadOnlyList<SegmentOption> Protocols { get; } = [new("ssh", "SSH"), new("rdp", "RDP")];
+
+    public IReadOnlyList<CredentialOption> Profiles { get; }
+
+    public bool HasProfiles => Profiles.Count > 0;
+
+    [ObservableProperty]
+    public partial CredentialOption? Profile { get; set; }
+
+    /// <summary>Picking a profile fills an empty user field with its username.</summary>
+    partial void OnProfileChanged(CredentialOption? value)
+    {
+        if (value?.Id is { } id && User.Length == 0 && _profileUser(id) is { } user) User = user;
+    }
 
     [ObservableProperty]
     public partial SegmentOption Protocol { get; set; }
@@ -85,7 +103,7 @@ public sealed partial class QuickConnectViewModel : ObservableObject
         var now = DateTimeOffset.Now;
         _saveToInventory(new Server(Guid.Empty, "", host, ServerEnvironment.Unspecified,
             EndpointProtocol == EndpointProtocol.Rdp ? ServerOs.Windows : ServerOs.Linux, null, false, null, [],
-            [new ServerEndpoint(Guid.NewGuid(), EndpointProtocol, port, null, null)], now, now));
+            [new ServerEndpoint(Guid.NewGuid(), EndpointProtocol, port, Profile?.Id, null)], now, now));
     }
 
     [RelayCommand]

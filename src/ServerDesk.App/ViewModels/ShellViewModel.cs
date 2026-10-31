@@ -34,19 +34,23 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator
 {
     private readonly InventoryStore _store;
     private readonly VaultService _vault;
+    private readonly ClipboardService _clipboard;
     private readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromSeconds(2.6) };
     private Page _previousPage = Page.Servers;
     private bool _syncingNav;
 
-    public ShellViewModel(InventoryStore store, VaultService vault)
+    public ShellViewModel(InventoryStore store, VaultService vault, ClipboardService clipboard)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(vault);
+        ArgumentNullException.ThrowIfNull(clipboard);
         _store = store;
         _vault = vault;
+        _clipboard = clipboard;
+        _vault.CredentialsChanged += (_, _) => UpdateVaultText();
 
         Lock = new LockViewModel(vault);
-        Servers = new ServersViewModel(store, this);
+        Servers = new ServersViewModel(store, this, vault);
         Dashboard = new DashboardViewModel(store, this);
         Terminal = new TerminalViewModel(this);
         Sftp = new SftpViewModel(store, this);
@@ -143,7 +147,17 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator
     [NotifyPropertyChangedFor(nameof(HasSheet), nameof(ActiveSheet))]
     public partial QuickConnectViewModel? QuickConnectSheet { get; private set; }
 
-    public object? ActiveSheet => (object?)Editor ?? QuickConnectSheet;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSheet), nameof(ActiveSheet))]
+    public partial CredentialsViewModel? CredentialsSheet { get; private set; }
+
+    public object? ActiveSheet => (object?)Editor ?? (object?)QuickConnectSheet ?? CredentialsSheet;
+
+    /// <summary>Set by the window: opens a file picker and returns the chosen key file's text.</summary>
+    public Func<Task<string?>> KeyFilePicker { get; set; } = () => Task.FromResult<string?>(null);
+
+    private List<CredentialOption> CredentialOptions() =>
+        _vault.Credentials.Select(c => new CredentialOption(c.Id, _vault.DisplayName(c))).ToList();
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasToast))]
@@ -227,7 +241,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator
 
     public void OpenDetail(Guid serverId)
     {
-        CurrentContent = new ServerDetailViewModel(_store, this, serverId);
+        CurrentContent = new ServerDetailViewModel(_store, this, serverId, _vault);
         CurrentPage = Page.Detail;
         SyncNav(Page.Detail);
         Servers.Select(serverId);
@@ -252,7 +266,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator
                 if (CurrentPage == Page.Detail) Go(Page.Servers);
             }
             UpdateTitle();
-        }, template);
+        }, template, CredentialOptions());
 
     public void ShowToast(string message)
     {
@@ -312,6 +326,8 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator
         {
             Editor = null;
             QuickConnectSheet = null;
+            CredentialsSheet = null;
+            _ = _clipboard.ClearIfOwnedAsync();
             Lock.Reset();
         }
         UpdateVaultText();
@@ -354,7 +370,18 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator
                 OpenEditor(null, target);
             },
             ShowToast,
-            () => QuickConnectSheet = null);
+            () => QuickConnectSheet = null,
+            CredentialOptions(),
+            id => _vault.Find(id)?.Username);
+    }
+
+    [RelayCommand]
+    private void OpenCredentials()
+    {
+        Editor = null;
+        QuickConnectSheet = null;
+        CredentialsSheet = new CredentialsViewModel(_vault, _store, _clipboard, () => KeyFilePicker(), ShowToast,
+            () => CredentialsSheet = null);
     }
 
     /// <summary>Esc or a click on the dimmed area: closes the open sheet.</summary>
@@ -363,5 +390,6 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator
     {
         Editor = null;
         QuickConnectSheet = null;
+        CredentialsSheet = null;
     }
 }

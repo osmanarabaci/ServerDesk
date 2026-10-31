@@ -18,11 +18,15 @@ public sealed record ProtocolOption(EndpointProtocol Value, string Label);
 
 public sealed partial class EndpointEditorViewModel : ObservableObject
 {
-    public EndpointEditorViewModel(ServerEndpoint? endpoint, IReadOnlyList<ProtocolOption> protocols)
+    public EndpointEditorViewModel(ServerEndpoint? endpoint, IReadOnlyList<ProtocolOption> protocols, IReadOnlyList<CredentialOption> credentials)
     {
         Id = endpoint?.Id ?? Guid.NewGuid();
-        CredentialId = endpoint?.CredentialId;
         Options = endpoint?.Options;
+        // Keep an assignment whose credential is not in this vault visible instead of dropping it silently.
+        Credentials = endpoint?.CredentialId is { } id && credentials.All(c => c.Id != id)
+            ? [.. credentials, new CredentialOption(id, "Kasada bulunamadı")]
+            : credentials;
+        Credential = Credentials.First(c => c.Id == endpoint?.CredentialId);
         Protocols = protocols;
         Protocol = protocols.First(p => p.Value == (endpoint?.Protocol ?? EndpointProtocol.Ssh));
         Port = (endpoint?.Port ?? EndpointDefaults.Port(Protocol.Value)).ToString(CultureInfo.InvariantCulture);
@@ -30,9 +34,12 @@ public sealed partial class EndpointEditorViewModel : ObservableObject
 
     public Guid Id { get; }
 
-    public Guid? CredentialId { get; }
-
     public string? Options { get; }
+
+    public IReadOnlyList<CredentialOption> Credentials { get; }
+
+    [ObservableProperty]
+    public partial CredentialOption Credential { get; set; }
 
     public IReadOnlyList<ProtocolOption> Protocols { get; }
 
@@ -59,8 +66,10 @@ public sealed partial class ServerEditorViewModel : ObservableObject
 
     /// <param name="server">Server to edit, or null to add one.</param>
     /// <param name="template">Prefill for a new server (Quick Connect save flow); ignored when editing.</param>
-    public ServerEditorViewModel(InventoryStore store, Server? server, Action<Server?> close, Server? template = null)
+    public ServerEditorViewModel(InventoryStore store, Server? server, Action<Server?> close, Server? template = null,
+        IReadOnlyList<CredentialOption>? credentials = null)
     {
+        CredentialOptions = [new CredentialOption(null, "Kimlik yok"), .. credentials ?? []];
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(close);
         _store = store;
@@ -82,8 +91,10 @@ public sealed partial class ServerEditorViewModel : ObservableObject
         IsFavorite = server?.IsFavorite ?? false;
         Notes = server?.Notes ?? "";
         foreach (var endpoint in source?.Endpoints ?? [new ServerEndpoint(Guid.NewGuid(), EndpointProtocol.Ssh, 22, null, null)])
-            Endpoints.Add(new EndpointEditorViewModel(endpoint, ProtocolOptions));
+            Endpoints.Add(new EndpointEditorViewModel(endpoint, ProtocolOptions, CredentialOptions));
     }
+
+    public IReadOnlyList<CredentialOption> CredentialOptions { get; }
 
     public bool IsNew => _original is null;
 
@@ -153,7 +164,7 @@ public sealed partial class ServerEditorViewModel : ObservableObject
     {
         var used = Endpoints.Select(e => e.Protocol.Value).ToHashSet();
         var next = ProtocolOptions.FirstOrDefault(p => !used.Contains(p.Value)) ?? ProtocolOptions[0];
-        Endpoints.Add(new EndpointEditorViewModel(new ServerEndpoint(Guid.NewGuid(), next.Value, EndpointDefaults.Port(next.Value), null, null), ProtocolOptions));
+        Endpoints.Add(new EndpointEditorViewModel(new ServerEndpoint(Guid.NewGuid(), next.Value, EndpointDefaults.Port(next.Value), null, null), ProtocolOptions, CredentialOptions));
     }
 
     [RelayCommand]
@@ -179,7 +190,7 @@ public sealed partial class ServerEditorViewModel : ObservableObject
                 return $"{row.Protocol.Label} için port 1–65535 arasında olmalı.";
             if (endpoints.Any(e => e.Protocol == row.Protocol.Value && e.Port == port))
                 return $"{row.Protocol.Label} :{port} iki kez tanımlı.";
-            endpoints.Add(new ServerEndpoint(row.Id, row.Protocol.Value, port, row.CredentialId, row.Options));
+            endpoints.Add(new ServerEndpoint(row.Id, row.Protocol.Value, port, row.Credential.Id, row.Options));
         }
         return null;
     }

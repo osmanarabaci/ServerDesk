@@ -26,7 +26,12 @@
         <TextBlock Grid.Row="2" Classes="formlabel" Text="Kullanıcı" />
         <TextBox Grid.Row="2" Grid.Column="1" Classes="field" Text="{Binding User}" />
         <TextBlock Grid.Row="3" Classes="formlabel" Text="Kimlik profili" />
-        <ComboBox Grid.Row="3" Grid.Column="1" Classes="field" IsEnabled="False" PlaceholderText="Kasada henüz kimlik profili yok" />
+        <ComboBox Grid.Row="3" Grid.Column="1" Classes="field" ItemsSource="{Binding Profiles}" SelectedItem="{Binding Profile}"
+                  IsEnabled="{Binding HasProfiles}" PlaceholderText="Kasada henüz kimlik profili yok">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:CredentialOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
       </Grid>
       <TextBlock Text="{Binding Error}" IsVisible="{Binding HasError}" FontSize="12" Foreground="{StaticResource DangerBrush}" Margin="122,0,0,0" />
       <DockPanel Margin="0,2,0,0">

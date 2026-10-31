@@ -11,6 +11,28 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         AddHandler(KeyDownEvent, OnShortcut, RoutingStrategies.Tunnel);
+        DataContextChanged += (_, _) =>
+        {
+            if (Shell is { } shell) shell.KeyFilePicker = PickKeyFileAsync;
+        };
+    }
+
+    /// <summary>Reads a private key file chosen by the user (default folder: ~/.ssh).</summary>
+    private async Task<string?> PickKeyFileAsync()
+    {
+        var sshDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".ssh");
+        var files = await StorageProvider.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions
+        {
+            Title = "SSH özel anahtarını seçin",
+            AllowMultiple = false,
+            SuggestedStartLocation = Directory.Exists(sshDir) ? await StorageProvider.TryGetFolderFromPathAsync(new Uri(sshDir)) : null,
+        });
+        if (files.Count == 0) return null;
+        await using var stream = await files[0].OpenReadAsync();
+        if (stream.Length > ServerDesk.Infrastructure.Vault.SshKeyInspector.MaxKeyLength)
+            throw new IOException("Dosya bir SSH anahtarı için fazla büyük.");
+        using var reader = new StreamReader(stream);
+        return await reader.ReadToEndAsync();
     }
 
     private ShellViewModel? Shell => DataContext as ShellViewModel;
@@ -52,7 +74,9 @@ public sealed partial class MainWindow : Window
         }
         if (!mods.HasFlag(command)) return;
 
-        if (e.Key == Key.S && mods.HasFlag(KeyModifiers.Control) && mods.HasFlag(KeyModifiers.Meta))
+        if (e.Key == Key.K && mods.HasFlag(KeyModifiers.Shift))
+            shell.OpenCredentialsCommand.Execute(null);
+        else if (e.Key == Key.S && mods.HasFlag(KeyModifiers.Control) && mods.HasFlag(KeyModifiers.Meta))
             shell.ToggleSidebarCommand.Execute(null);
         else if (e.Key is >= Key.D1 and <= Key.D7)
             shell.GoToCommand.Execute(shell.NavItems[e.Key - Key.D1].Page);

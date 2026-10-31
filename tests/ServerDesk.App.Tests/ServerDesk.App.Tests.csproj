@@ -16,5 +16,6 @@
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
+    <None Include="..\ServerDesk.Infrastructure.Tests\TestData\keys\test_ed25519*" LinkBase="TestData/keys" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

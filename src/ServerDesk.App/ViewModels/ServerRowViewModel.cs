@@ -6,8 +6,9 @@ namespace ServerDesk.App.ViewModels;
 /// <summary>One row in the server list and the data behind the selection panel.</summary>
 public sealed class ServerRowViewModel
 {
-    public ServerRowViewModel(Server server, string groupPath, string tags, bool isAlternate)
+    public ServerRowViewModel(Server server, string groupPath, string tags, bool isAlternate, Func<Guid?, string?>? credentialName = null)
     {
+        _credentialName = credentialName ?? (_ => null);
         ArgumentNullException.ThrowIfNull(server);
         Server = server;
         GroupPath = groupPath;
@@ -15,6 +16,8 @@ public sealed class ServerRowViewModel
         IsAlternate = isAlternate;
         Environment = EnvironmentStyle.For(server.Environment);
     }
+
+    private readonly Func<Guid?, string?> _credentialName;
 
     public Server Server { get; }
 
@@ -66,7 +69,7 @@ public sealed class ServerRowViewModel
         new InfoPair("İşletim sistemi", Os),
         new InfoPair("Grup", GroupText),
         new InfoPair("Bağlantılar", Server.Endpoints.Count == 0 ? "—" : string.Join(", ", Server.Endpoints.Select(e => $"{OsText.ProtocolName(e.Protocol)} :{e.Port}"))),
-        new InfoPair("Kimlik profili", Server.Endpoints.Any(e => e.CredentialId is not null) ? "Atanmış" : "Atanmamış"),
+        new InfoPair("Kimlik profili", PrimaryEndpoint?.CredentialId is { } id ? _credentialName(id) ?? "Kasada bulunamadı" : "Atanmamış"),
         new InfoPair("Etiketler", Tags.Length > 0 ? Tags : "—"),
     ];
 }
