@@ -71,7 +71,7 @@ ServerDesk $VERSION (source $(git rev-parse --short HEAD)).
 | macOS (Apple Silicon) | \`ServerDesk-osx-arm64-Setup.pkg\` |
 | Windows 10/11 (x64) | \`ServerDesk-win-x64-Setup.exe\` |
 
-The installers are not code-signed yet. On macOS, right-click the app and choose **Open** the first time. On Windows, choose **More info → Run anyway** in SmartScreen. Installed apps update themselves from this page.
+The installers are not code-signed yet. On macOS, open the `.pkg` once and choose **Done**, then click **Open Anyway** in System Settings → Privacy & Security. On Windows, choose **More info → Run anyway** in SmartScreen. Installed apps update themselves from this page.
 NOTES_EOF
 fi
 

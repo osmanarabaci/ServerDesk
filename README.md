@@ -94,7 +94,7 @@ Installers are published on the [Releases page](https://github.com/osmanarabaci/
 | Windows 10/11 (x64) | `ServerDesk-win-x64-Setup.exe` |
 
 > [!IMPORTANT]
-> The installers are not code-signed yet. On macOS, right-click the app and choose **Open** the first time. On Windows, choose **More info → Run anyway** in SmartScreen.
+> The installers are not code-signed yet. On macOS, open the `.pkg` once and choose **Done** (not *Move to Trash*), then go to **System Settings → Privacy & Security** and click **Open Anyway** next to the blocked installer. On Windows, choose **More info → Run anyway** in SmartScreen.
 
 ## Build from source
 

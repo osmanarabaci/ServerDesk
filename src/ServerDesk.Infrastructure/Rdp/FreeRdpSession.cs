@@ -44,6 +44,12 @@ public sealed unsafe partial class FreeRdpSession : IRdpSession
         sd_set_download_dir(_session, _downloadDir);
     }
 
+    /// <summary>
+    /// Whether the MD4 and RC4 that NTLM needs work with the loaded FreeRDP and OpenSSL (the legacy
+    /// provider must be found). For package checks; does not connect anywhere.
+    /// </summary>
+    public static bool SelfTest() => sd_selftest() == 1;
+
     public string Name => "FreeRDP";
 
     public RdpPixelFormat PixelFormat => RdpPixelFormat.Bgra8888;
@@ -189,6 +195,9 @@ public sealed unsafe partial class FreeRdpSession : IRdpSession
         delegate* unmanaged[Cdecl]<IntPtr, byte*, byte*, void> onFiles,
         delegate* unmanaged[Cdecl]<IntPtr, ulong, ulong, void> onProgress,
         delegate* unmanaged[Cdecl]<IntPtr, byte*, int, byte*, byte*, int> onVerify);
+
+    [LibraryImport(Lib)]
+    private static partial int sd_selftest();
 
     [LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8)]
     private static partial int sd_connect(IntPtr session, string host, int port, string user, string? domain,

@@ -50,7 +50,21 @@ Get-ChildItem "$prefix/share" -Directory | ForEach-Object {
   if (Test-Path $copyright) { Copy-Item $copyright "$Out/licenses/$($_.Name).txt" }
 }
 
-# Smoke test: the shim and every DLL it needs load from this folder alone.
+# Smoke test: the shim and every DLL it needs load from this folder alone, and its MD4/RC4 self-test
+# (NTLM) passes with OpenSSL's legacy provider from here. The runner has its own OpenSSL in
+# C:\Program Files\OpenSSL, the very folder this OpenSSL was built to look in, so the test also
+# checks where legacy.dll came from.
+if (-not (Test-Path "$Out/legacy.dll")) { throw "legacy.dll (OpenSSL provider) missing in $Out" }
 $env:PATH = "$Out;$env:SystemRoot\System32"
-[System.Runtime.InteropServices.NativeLibrary]::Load("$Out/sdfreerdp.dll") | Out-Null
-Write-Host "FreeRDP shim loads; $((Get-ChildItem $Out -Filter *.dll).Count) DLLs in $Out"
+Add-Type -TypeDefinition @"
+using System.Runtime.InteropServices;
+public static class SdShim {
+  [DllImport(@"$Out\sdfreerdp.dll", CallingConvention = CallingConvention.Cdecl)] public static extern int sd_selftest();
+}
+"@
+if ([SdShim]::sd_selftest() -ne 1) { throw 'shim self-test failed: MD4/RC4 unavailable (OpenSSL legacy provider not found)' }
+$loaded = (Get-Process -Id $PID).Modules | Where-Object { $_.ModuleName -in @('legacy.dll', 'libcrypto-3-x64.dll', 'libssl-3-x64.dll', 'freerdp3.dll', 'winpr3.dll') }
+$outside = $loaded | Where-Object { -not $_.FileName.StartsWith("$Out", [System.StringComparison]::OrdinalIgnoreCase) }
+if ($outside) { throw "loaded from outside ${Out}: $($outside.FileName -join ', ')" }
+if (-not ($loaded | Where-Object ModuleName -eq 'legacy.dll')) { throw 'self-test passed without loading legacy.dll' }
+Write-Host "FreeRDP shim loads and its self-test passes; $((Get-ChildItem $Out -Filter *.dll).Count) DLLs in $Out"

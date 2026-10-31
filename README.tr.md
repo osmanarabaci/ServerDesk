@@ -94,7 +94,7 @@ Kurulum paketleri [Releases sayfasında](https://github.com/osmanarabaci/ServerD
 | Windows 10/11 (x64) | `ServerDesk-win-x64-Setup.exe` |
 
 > [!IMPORTANT]
-> Paketler henüz kod imzalı değil. macOS'te ilk açılışta uygulamaya sağ tıklayıp **Aç**'ı seç. Windows'ta SmartScreen'de **Ek bilgi → Yine de çalıştır**'ı seç.
+> Paketler henüz kod imzalı değil. macOS'te `.pkg`'yi bir kez aç ve **Bitti**'yi seç (*Çöp Sepetine Taşı*'yı değil); ardından **Sistem Ayarları → Gizlilik ve Güvenlik**'te engellenen paketin yanındaki **Yine de Aç**'a bas. Windows'ta SmartScreen'de **Ek bilgi → Yine de çalıştır**'ı seç.
 
 ## Kaynaktan derleme
 

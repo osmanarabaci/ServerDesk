@@ -20,6 +20,8 @@
 #include <freerdp/settings.h>
 #include <freerdp/input.h>
 #include <winpr/clipboard.h>
+#include <winpr/crypto.h>
+#include <winpr/ssl.h>
 #include <winpr/shell.h>
 #include <winpr/synch.h>
 #include <winpr/thread.h>
@@ -36,6 +38,7 @@
 #define SD_API __declspec(dllexport)
 #define strtok_r strtok_s
 #else
+#include <dlfcn.h>
 #define SD_API __attribute__((visibility("default")))
 #endif
 #define SD_CHUNK_SIZE (512u * 1024u)
@@ -852,10 +855,89 @@ static DWORD WINAPI sd_loop(LPVOID arg)
  * Exported API
  * ------------------------------------------------------------------------------------------- */
 
+/*
+ * winpr loads OpenSSL's "legacy" provider for MD4/RC4 (NTLM). OpenSSL looks for it in the folder
+ * fixed at its build (Homebrew's Cellar, "C:\Program Files\OpenSSL\bin"), so the packages ship it
+ * next to this shim and point OPENSSL_MODULES here. Without a bundled module (a development build
+ * against Homebrew) the default stays.
+ */
+static BOOL CALLBACK sd_init_crypto_modules(PINIT_ONCE once, PVOID param, PVOID* context)
+{
+	WINPR_UNUSED(once);
+	WINPR_UNUSED(param);
+	WINPR_UNUSED(context);
+#ifdef _WIN32
+	HMODULE self = NULL;
+	WCHAR dir[MAX_PATH];
+	if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+	                        (LPCWSTR)(void*)sd_init_crypto_modules, &self))
+		return TRUE;
+	DWORD length = GetModuleFileNameW(self, dir, MAX_PATH);
+	if (length == 0 || length >= MAX_PATH)
+		return TRUE;
+	WCHAR* slash = wcsrchr(dir, L'\\');
+	if (!slash)
+		return TRUE;
+	*slash = L'\0';
+	WCHAR module[MAX_PATH];
+	if (_snwprintf_s(module, MAX_PATH, _TRUNCATE, L"%ls\\legacy.dll", dir) < 0)
+		return TRUE;
+	if (GetFileAttributesW(module) != INVALID_FILE_ATTRIBUTES)
+		_wputenv_s(L"OPENSSL_MODULES", dir);
+#else
+	Dl_info info;
+	char dir[4096];
+	char module[4096 + 16];
+	if (!dladdr((const void*)sd_init_crypto_modules, &info) || !info.dli_fname)
+		return TRUE;
+	if (snprintf(dir, sizeof(dir), "%s", info.dli_fname) >= (int)sizeof(dir))
+		return TRUE;
+	char* slash = strrchr(dir, '/');
+	if (!slash)
+		return TRUE;
+	*slash = '\0';
+	snprintf(module, sizeof(module), "%s/legacy.dylib", dir);
+	struct stat st;
+	if (stat(module, &st) == 0)
+		setenv("OPENSSL_MODULES", dir, 1);
+#endif
+	return TRUE;
+}
+
+static void sd_use_bundled_crypto_modules(void)
+{
+	static INIT_ONCE once = INIT_ONCE_STATIC_INIT;
+	InitOnceExecuteOnce(&once, sd_init_crypto_modules, NULL, NULL);
+}
+
+/* MD4 and RC4 as NTLM uses them; known-answer vectors (RFC 1320, the classic RC4 "Key" vector). Returns 1 when both work. */
+SD_API int sd_selftest(void)
+{
+	static const BYTE md4_abc[16] = { 0xa4, 0x48, 0x01, 0x7a, 0xaf, 0x21, 0xd8, 0x52,
+		                              0x5f, 0xc1, 0x0a, 0xe8, 0x7a, 0xa6, 0x72, 0x9d };
+	static const BYTE rc4_expected[9] = { 0xbb, 0xf3, 0x16, 0xe8, 0xd9, 0x40, 0xaf, 0x0a, 0xd3 };
+	BYTE digest[16] = { 0 };
+	BYTE cipher[9] = { 0 };
+
+	sd_use_bundled_crypto_modules();
+	if (!winpr_InitializeSSL(WINPR_SSL_INIT_DEFAULT)) /* as FreeRDP does before connecting; loads the providers */
+		return 0;
+	if (!winpr_Digest(WINPR_MD_MD4, "abc", 3, digest, sizeof(digest)) || memcmp(digest, md4_abc, sizeof(digest)) != 0)
+		return 0;
+	WINPR_RC4_CTX* rc4 = winpr_RC4_New("Key", 3);
+	if (!rc4)
+		return 0;
+	BOOL ok = winpr_RC4_Update(rc4, sizeof(cipher), "Plaintext", cipher);
+	winpr_RC4_Free(rc4);
+	return ok && memcmp(cipher, rc4_expected, sizeof(cipher)) == 0;
+}
+
 SD_API void* sd_create(void* user, sd_frame_cb on_frame, sd_resize_cb on_resize,
                        sd_disconnect_cb on_disconnect, sd_clipboard_cb on_clipboard,
                        sd_files_cb on_files, sd_progress_cb on_progress, sd_verify_cb on_verify)
 {
+	sd_use_bundled_crypto_modules();
+
 	RDP_CLIENT_ENTRY_POINTS entry = { 0 };
 	entry.Size = sizeof(RDP_CLIENT_ENTRY_POINTS);
 	entry.Version = RDP_CLIENT_INTERFACE_VERSION;
