@@ -10,6 +10,6 @@ public sealed partial class CriticalConfirmSheet : UserControl
     protected override void OnLoaded(RoutedEventArgs e)
     {
         base.OnLoaded(e);
-        TypedBox.Focus();
+        if (TypedBox.IsEffectivelyVisible) TypedBox.Focus();
     }
 }

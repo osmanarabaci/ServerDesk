@@ -48,20 +48,33 @@ public sealed class SshConnection : IDisposable
     /// exchange, which waits for the answer (the UI may ask the user).
     /// </param>
     public SshConnection(SshTarget target, SshAuth auth, Func<SshHostKey, Task<bool>> verifyHostKey)
+        : this(target, auth, verifyHostKey, info => new SshClient(info))
+    {
+    }
+
+    private SshConnection(SshTarget target, SshAuth auth, Func<SshHostKey, Task<bool>> verifyHostKey, Func<ConnectionInfo, BaseClient> create)
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(auth);
         ArgumentNullException.ThrowIfNull(verifyHostKey);
         _target = target;
         _verifyHostKey = verifyHostKey;
-        Client = new SshClient(new ConnectionInfo(target.Host, target.Port, target.Username, AuthMethods(target.Username, auth)))
-        {
-            KeepAliveInterval = TimeSpan.FromSeconds(30),
-        };
-        Client.HostKeyReceived += OnHostKeyReceived;
+        Base = create(new ConnectionInfo(target.Host, target.Port, target.Username, AuthMethods(target.Username, auth)));
+        Base.KeepAliveInterval = TimeSpan.FromSeconds(30);
+        Base.HostKeyReceived += OnHostKeyReceived;
     }
 
-    public SshClient Client { get; }
+    /// <summary>A connection for file transfer; use <see cref="Sftp"/>.</summary>
+    public static SshConnection ForSftp(SshTarget target, SshAuth auth, Func<SshHostKey, Task<bool>> verifyHostKey) =>
+        new(target, auth, verifyHostKey, info => new SftpClient(info));
+
+    private BaseClient Base { get; }
+
+    /// <summary>The shell/exec client (connections made with the public constructor).</summary>
+    public SshClient Client => (SshClient)Base;
+
+    /// <summary>The SFTP client (connections made with <see cref="ForSftp"/>).</summary>
+    public SftpClient Sftp => (SftpClient)Base;
 
     public SshTarget Target => _target;
 
@@ -99,7 +112,7 @@ public sealed class SshConnection : IDisposable
     {
         try
         {
-            await Client.ConnectAsync(cancellationToken).ConfigureAwait(false);
+            await Base.ConnectAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (SshConnectionException ex) when (_hostKeyRejected)
         {
@@ -121,7 +134,7 @@ public sealed class SshConnection : IDisposable
 
     public void Dispose()
     {
-        Client.HostKeyReceived -= OnHostKeyReceived;
-        Client.Dispose();
+        Base.HostKeyReceived -= OnHostKeyReceived;
+        Base.Dispose();
     }
 }

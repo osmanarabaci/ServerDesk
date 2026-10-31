@@ -209,6 +209,8 @@
           <DataTemplate DataType="vm:CommandRunViewModel"><views:CommandRunSheet /></DataTemplate>
           <DataTemplate DataType="vm:SavedCommandEditorViewModel"><views:SavedCommandEditorSheet /></DataTemplate>
           <DataTemplate DataType="vm:CriticalConfirmViewModel"><views:CriticalConfirmSheet /></DataTemplate>
+          <DataTemplate DataType="vm:NamePromptViewModel"><views:NamePromptSheet /></DataTemplate>
+          <DataTemplate DataType="vm:ConflictPromptViewModel"><views:ConflictPromptSheet /></DataTemplate>
         </ContentControl.DataTemplates>
       </ContentControl>
     </Grid>

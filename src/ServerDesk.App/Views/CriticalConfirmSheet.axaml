@@ -12,9 +12,11 @@
         </Border>
         <StackPanel Grid.Column="1" Spacing="4">
           <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="Bold" TextWrapping="Wrap" />
-          <TextBlock FontSize="12.5" Classes="secondary" TextWrapping="Wrap" LineHeight="18">
-            <Run Text="{Binding ServerName}" FontWeight="SemiBold" /><Run Text=" bir Production sunucusu. Komut çalıştırılmadan önce onayınız gerekiyor." />
+          <TextBlock FontSize="12.5" Classes="secondary" TextWrapping="Wrap" LineHeight="18" IsVisible="{Binding RequireTyping}">
+            <Run Text="{Binding ServerName}" FontWeight="SemiBold" /><Run Text=" bir Production sunucusu. Devam etmeden önce onayınız gerekiyor." />
           </TextBlock>
+          <TextBlock FontSize="12.5" Classes="secondary" TextWrapping="Wrap" LineHeight="18" IsVisible="{Binding !RequireTyping}"
+                     Text="{Binding ServerName, StringFormat='Sunucu: {0}. Bu işlem geri alınamaz.'}" />
         </StackPanel>
       </Grid>
 
@@ -22,21 +24,21 @@
         <TextBlock Classes="mono" FontSize="12.5" Foreground="#FFB547" Text="{Binding Command}" TextWrapping="Wrap" MaxHeight="160" />
       </Border>
 
-      <StackPanel Spacing="6">
+      <StackPanel Spacing="6" IsVisible="{Binding RequireTyping}">
         <TextBlock FontSize="12.5">
           <Run Text="Onaylamak için " /><Run Text="{Binding ServerName}" FontWeight="Bold" /><Run Text=" yazın:" />
         </TextBlock>
         <TextBox x:Name="TypedBox" Classes="field mono" Text="{Binding Typed}" PlaceholderText="{Binding ServerName}" />
       </StackPanel>
 
-      <TextBlock FontSize="11.5" Classes="secondary" TextWrapping="Wrap"
-                 Text="Bu bir uyarı ve hata azaltma katmanıdır; yetki sınırı yerine geçmez. Onay, Komut Merkezi geçmişine kaydedilir." />
+      <TextBlock FontSize="11.5" Classes="secondary" TextWrapping="Wrap" IsVisible="{Binding RequireTyping}"
+                 Text="{Binding Note}" />
       <TextBlock FontSize="11.5" Classes="secondary" TextWrapping="Wrap" IsVisible="{Binding IsInteractive}"
                  Text="Terminalde satır ekrandan okunur; alias, script ve tam ekran programlar bu kontrolü atlayabilir. Vazgeçerseniz satır silinmez, düzenleyebilirsiniz." />
 
       <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
         <Button Classes="ctl" Height="26" Padding="14,0" FontSize="12.5" Content="Vazgeç" Command="{Binding CancelCommand}" />
-        <Button Classes="accent destructive" Height="26" Padding="16,0" Content="Onayla ve çalıştır" Command="{Binding ConfirmCommand}"
+        <Button Classes="accent destructive" Height="26" Padding="16,0" Content="{Binding ConfirmText}" Command="{Binding ConfirmCommand}"
                 IsEnabled="{Binding CanConfirm}" IsDefault="True" />
       </StackPanel>
     </StackPanel>

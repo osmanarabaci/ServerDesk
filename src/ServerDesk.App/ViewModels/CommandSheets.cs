@@ -352,32 +352,60 @@ public sealed partial class SavedCommandEditorViewModel : ObservableObject
     private void Cancel() => _close();
 }
 
+/// <summary>A sheet shown over everything that ends with an answer; Esc cancels it.</summary>
+public interface IPrompt
+{
+    void Cancel();
+}
+
+public interface IPrompt<T> : IPrompt
+{
+    Task<T> Result { get; }
+}
+
 /// <summary>
-/// Production confirmation for a critical command (design: cf*): the server name must be typed.
+/// Confirmation for a risky action (design: cf*). On Production the server name must be typed.
 /// A warning and error-reduction layer, not a security boundary.
 /// </summary>
-public sealed partial class CriticalConfirmViewModel : ObservableObject
+public sealed partial class CriticalConfirmViewModel : ObservableObject, IPrompt<bool>
 {
     private readonly TaskCompletionSource<bool> _result = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+    /// <summary>A critical command on a Production server.</summary>
     public CriticalConfirmViewModel(string serverName, string command, CriticalMatch match, bool isInteractive)
+        : this(serverName, $"Production’da kritik komut: {match?.Rule}", command, "Onayla ve çalıştır", requireTyping: true)
     {
         ArgumentNullException.ThrowIfNull(match);
-        ServerName = serverName;
-        Command = command;
         Rule = match.Rule;
         IsInteractive = isInteractive;
+        Note += " Onay, Komut Merkezi geçmişine kaydedilir.";
+    }
+
+    public CriticalConfirmViewModel(string serverName, string title, string detail, string confirmText, bool requireTyping)
+    {
+        ServerName = serverName;
+        Title = title;
+        Command = detail;
+        ConfirmText = confirmText;
+        RequireTyping = requireTyping;
     }
 
     public string ServerName { get; }
 
+    public string Title { get; }
+
+    /// <summary>The command or the list of affected items.</summary>
     public string Command { get; }
 
-    public string Rule { get; }
+    public string ConfirmText { get; }
+
+    public string Note { get; } = "Bu bir uyarı ve hata azaltma katmanıdır; yetki sınırı yerine geçmez.";
+
+    public bool RequireTyping { get; }
+
+    public string Rule { get; } = "";
 
     public bool IsInteractive { get; }
-
-    public string Title => $"Production’da kritik komut: {Rule}";
 
     public Task<bool> Result => _result.Task;
 
@@ -385,7 +413,7 @@ public sealed partial class CriticalConfirmViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanConfirm))]
     public partial string Typed { get; set; } = "";
 
-    public bool CanConfirm => string.Equals(Typed.Trim(), ServerName, StringComparison.Ordinal);
+    public bool CanConfirm => !RequireTyping || string.Equals(Typed.Trim(), ServerName, StringComparison.Ordinal);
 
     [RelayCommand]
     private void Confirm()

@@ -30,7 +30,7 @@ public sealed record FavoriteItem(Guid Id, string Name, IBrush EnvironmentColor)
 public sealed record GroupItem(Guid Id, string Name, int Count, Thickness Indent);
 
 /// <summary>Window shell: sidebar, toolbar, page switching, lock screen, sheets and toasts.</summary>
-public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, ICommandHost
+public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, ISshHost
 {
     private readonly InventoryStore _store;
     private readonly CommandStore _commands;
@@ -290,6 +290,12 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
             UpdateTitle();
         }, template, CredentialOptions());
 
+    public void OpenSftp(Guid serverId)
+    {
+        Sftp.Select(serverId);
+        Go(Page.Sftp);
+    }
+
     public void ShowToast(string message)
     {
         Toast = message;
@@ -306,7 +312,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
             Page.Detail when CurrentContent is ServerDetailViewModel { Row: { } row } =>
                 (row.Name, $"{row.Environment.Name} · {row.GroupText}"),
             Page.Terminal => ("Terminal", Terminal.OpenCount == 0 ? "Açık oturum yok" : $"{Terminal.OpenCount} açık oturum"),
-            Page.Sftp => ("SFTP", "Dosya aktarımı"),
+            Page.Sftp => ("SFTP", Sftp.SelectedTarget is { } sftp ? $"{sftp.Server.Name} · dosya aktarımı" : "Dosya aktarımı"),
             Page.Databases => ("Databases", "MSSQL · PostgreSQL · MySQL"),
             Page.Containers => ("Containers", "Kubernetes · Docker"),
             Page.Commands => ("Komut Merkezi", "Geçmiş · favoriler · şablonlar"),
@@ -353,9 +359,10 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
             WorkspaceSheet = null;
             RestoreOffer = null;
             CloseCommandSheet();
-            if (Prompt is CriticalConfirmViewModel confirm)
+            Sftp.Disconnect();
+            if (Prompt is IPrompt pending)
             {
-                confirm.Cancel();
+                pending.Cancel();
                 Prompt = null;
             }
             _ = _clipboard.ClearIfOwnedAsync();
@@ -503,20 +510,28 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
         return new Login(user!, password, key, key is null ? null : credential!.Passphrase);
     }
 
-    async Task<SshLogin?> ICommandHost.ResolveSshLoginAsync(Server server, ServerEndpoint endpoint) =>
+    async Task<SshLogin?> ISshHost.ResolveSshLoginAsync(Server server, ServerEndpoint endpoint) =>
         await ResolveLoginAsync(server, endpoint, userOverride: null) is { } login
             ? new SshLogin(new Infrastructure.Ssh.SshTarget(server.Host, endpoint.Port, login.User), login.ToSshAuth())
             : null;
 
-    Task<bool> ICommandHost.VerifyHostKeyAsync(Infrastructure.Ssh.SshHostKey key) => VerifyHostKeyAsync(key);
+    Task<bool> ISshHost.VerifyHostKeyAsync(Infrastructure.Ssh.SshHostKey key) => VerifyHostKeyAsync(key);
 
-    public async Task<bool> ConfirmCriticalAsync(string serverName, string command, Core.Commands.CriticalMatch match, bool isInteractive)
+    public Task<bool> ConfirmCriticalAsync(string serverName, string command, Core.Commands.CriticalMatch match, bool isInteractive) =>
+        PromptAsync(new CriticalConfirmViewModel(serverName, command, match, isInteractive));
+
+    public async Task<T> PromptAsync<T>(IPrompt<T> prompt)
     {
-        var confirm = new CriticalConfirmViewModel(serverName, command, match, isInteractive);
-        Prompt = confirm;
-        var confirmed = await confirm.Result;
-        if (Prompt == confirm) Prompt = null;
-        return confirmed;
+        ArgumentNullException.ThrowIfNull(prompt);
+        Prompt = prompt;
+        try
+        {
+            return await prompt.Result;
+        }
+        finally
+        {
+            if (Prompt == prompt) Prompt = null;
+        }
     }
 
     /// <summary>Command Center sheets: run, favorite/template editor.</summary>
@@ -780,8 +795,8 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
             case CredentialPromptViewModel login:
                 login.CancelCommand.Execute(null);
                 return;
-            case CriticalConfirmViewModel confirm:
-                confirm.Cancel();
+            case IPrompt pending:
+                pending.Cancel();
                 Prompt = null;
                 return;
         }

@@ -11,27 +11,6 @@ using ServerDesk.Infrastructure.Ssh;
 
 namespace ServerDesk.App.ViewModels;
 
-/// <summary>Credentials for one SSH run, resolved from the vault or asked once.</summary>
-public sealed record SshLogin(SshTarget Target, SshAuth Auth);
-
-/// <summary>What the Command Center needs from the shell.</summary>
-public interface ICommandHost
-{
-    /// <summary>Credentials for the endpoint; null when the user cancels the prompt.</summary>
-    Task<SshLogin?> ResolveSshLoginAsync(Server server, ServerEndpoint endpoint);
-
-    /// <summary>Host key check against the vault; may ask the user (callable from any thread).</summary>
-    Task<bool> VerifyHostKeyAsync(SshHostKey key);
-
-    /// <summary>Production confirmation for a critical command.</summary>
-    Task<bool> ConfirmCriticalAsync(string serverName, string command, CriticalMatch match, bool isInteractive);
-
-    /// <summary>Shows a Command Center sheet; null closes it.</summary>
-    void ShowCommandSheet(object? sheet);
-
-    void ShowToast(string message);
-}
-
 public sealed partial class HistoryRow : ObservableObject
 {
     public HistoryRow(CommandHistoryEntry entry, IBrush environmentColor, bool isFavorite)
@@ -95,9 +74,9 @@ public sealed partial class CommandCenterViewModel : ObservableObject
 
     private readonly CommandStore _commands;
     private readonly InventoryStore _inventory;
-    private readonly ICommandHost _host;
+    private readonly ISshHost _host;
 
-    public CommandCenterViewModel(CommandStore commands, InventoryStore inventory, ICommandHost host)
+    public CommandCenterViewModel(CommandStore commands, InventoryStore inventory, ISshHost host)
     {
         ArgumentNullException.ThrowIfNull(commands);
         ArgumentNullException.ThrowIfNull(inventory);

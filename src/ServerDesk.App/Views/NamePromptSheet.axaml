@@ -1,0 +1,17 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ServerDesk.App.ViewModels"
+             x:Class="ServerDesk.App.Views.NamePromptSheet"
+             x:DataType="vm:NamePromptViewModel">
+  <Border Classes="sheet" Width="420">
+    <StackPanel Spacing="14">
+      <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="Bold" TextWrapping="Wrap" />
+      <TextBox x:Name="NameBox" Classes="field" Text="{Binding Name}" />
+      <TextBlock Text="{Binding Error}" IsVisible="{Binding HasError}" FontSize="12" Foreground="{StaticResource DangerBrush}" TextWrapping="Wrap" />
+      <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+        <Button Classes="ctl" Height="26" Padding="14,0" FontSize="12.5" Content="Vazgeç" Command="{Binding CancelCommand}" />
+        <Button Classes="accent" Height="26" Padding="16,0" Content="{Binding ConfirmText}" Command="{Binding ConfirmCommand}" IsDefault="True" />
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</UserControl>

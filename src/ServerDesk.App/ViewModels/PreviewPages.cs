@@ -34,7 +34,6 @@ public sealed record SegmentOption(string Key, string Label);
 
 public sealed record Metric(string Label, string Value, string Summary, IBrush Color, Page Target);
 
-public sealed record SampleRow(string Icon, string Name, string Size, string Modified);
 
 
 public sealed record DatabaseConnection(string Name, string Engine, string Host, IBrush EnvironmentColor, EnvironmentStyle Environment);
@@ -85,56 +84,6 @@ public sealed partial class DashboardViewModel : PreviewPageViewModel
     }
 }
 
-
-public sealed partial class SftpViewModel : PreviewPageViewModel
-{
-    private readonly InventoryStore _store;
-
-    public SftpViewModel(InventoryStore store, IShellNavigator navigator) : base("F3", navigator)
-    {
-        ArgumentNullException.ThrowIfNull(store);
-        _store = store;
-        _store.Changed += (_, _) => Reload();
-        Reload();
-    }
-
-    /// <summary>Real: servers that have an SSH endpoint.</summary>
-    public ObservableCollection<ServerOption> Servers { get; } = [];
-
-    [ObservableProperty]
-    public partial ServerOption? SelectedServer { get; set; }
-
-    public IReadOnlyList<SampleRow> LocalFiles { get; } =
-    [
-        new("draft", "nginx.conf", "4 KB", "Dün"),
-        new("draft", "release-2026.10.31.tar.gz", "82,4 MB", "Bugün 09:02"),
-        new("draft", "hotfix-1182.patch", "12 KB", "Bugün 11:40"),
-        new("draft", "cert-bundle.pem", "6 KB", "21 Eki"),
-    ];
-
-    public IReadOnlyList<SampleRow> RemoteFiles { get; } =
-    [
-        new("folder", "current", "—", "Bugün 09:12"),
-        new("folder", "releases", "—", "Bugün 09:12"),
-        new("folder", "shared", "—", "12 Eki"),
-        new("draft", "deploy.sh", "2,4 KB", "12 Eki"),
-        new("draft", ".env.production", "1,1 KB", "28 Eki"),
-    ];
-
-    public IReadOnlyList<string> Crumbs { get; } = ["/var", "/www", "/app"];
-
-    private void Reload()
-    {
-        var selected = SelectedServer?.Id;
-        Servers.Clear();
-        foreach (var s in _store.Snapshot.Servers.Where(s => s.Endpoints.Any(e => e.Protocol == EndpointProtocol.Ssh)).OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase))
-            Servers.Add(new ServerOption(s.Id, s.Name, EnvironmentStyle.For(s.Environment), s.Host));
-        SelectedServer = Servers.FirstOrDefault(s => s.Id == selected) ?? Servers.FirstOrDefault();
-    }
-
-    [RelayCommand]
-    private void Transfer() => NotYet("Dosya aktarımı");
-}
 
 public sealed partial class DatabasesViewModel : PreviewPageViewModel
 {

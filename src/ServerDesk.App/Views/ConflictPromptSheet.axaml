@@ -1,0 +1,35 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ServerDesk.App.ViewModels"
+             x:Class="ServerDesk.App.Views.ConflictPromptSheet"
+             x:DataType="vm:ConflictPromptViewModel">
+  <Border Classes="sheet" Width="480">
+    <StackPanel Spacing="12">
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+        <Border Width="44" Height="44" CornerRadius="10" Background="#24FF9F0A">
+          <TextBlock Classes="icon filled" Text="file_copy" FontSize="24" Foreground="#FF9F0A" />
+        </Border>
+        <StackPanel Grid.Column="1" Spacing="4">
+          <TextBlock FontSize="14" FontWeight="Bold" TextWrapping="Wrap">
+            <Run Text="“" /><Run Text="{Binding Name}" /><Run Text="” zaten var" />
+          </TextBlock>
+          <TextBlock Classes="mono secondary" Text="{Binding Where}" FontSize="11.5" TextWrapping="Wrap" />
+        </StackPanel>
+      </Grid>
+      <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="6">
+        <TextBlock Classes="formlabel" Text="Var olan" />
+        <TextBlock Grid.Column="1" Text="{Binding Existing}" FontSize="12.5" VerticalAlignment="Center" />
+        <TextBlock Grid.Row="1" Classes="formlabel" Text="Gelen" />
+        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Incoming}" FontSize="12.5" VerticalAlignment="Center" />
+      </Grid>
+      <CheckBox Content="{Binding ApplyText}" IsChecked="{Binding ApplyToAll}" IsVisible="{Binding HasMore}" FontSize="12.5" />
+      <DockPanel>
+        <Button DockPanel.Dock="Left" Classes="ghost" Height="26" Padding="10,0" FontSize="12.5" Content="Aktarımı iptal et" Command="{Binding CancelCommand}" />
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+          <Button Classes="ctl" Height="26" Padding="14,0" FontSize="12.5" Content="Atla" Command="{Binding SkipCommand}" />
+          <Button Classes="accent" Height="26" Padding="16,0" Content="Üzerine yaz" Command="{Binding OverwriteCommand}" />
+        </StackPanel>
+      </DockPanel>
+    </StackPanel>
+  </Border>
+</UserControl>

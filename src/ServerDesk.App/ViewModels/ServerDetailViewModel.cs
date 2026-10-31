@@ -92,7 +92,7 @@ public sealed partial class ServerDetailViewModel : ObservableObject
     {
         if (Row is null || row is null) return;
         if (row.Endpoint is null)
-            _navigator.ShowToast("SFTP F3 fazında gelecek.");
+            _navigator.OpenSftp(Row.Server.Id);
         else
             await _navigator.ConnectAsync(Row.Server, row.Endpoint);
     }

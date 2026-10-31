@@ -12,6 +12,9 @@ public interface IShellNavigator
 
     void ShowToast(string message);
 
+    /// <summary>Opens the SFTP page connected to the server.</summary>
+    void OpenSftp(Guid serverId);
+
     /// <summary>Opens a session to the endpoint (default: the server's primary one).</summary>
     Task ConnectAsync(Server server, ServerEndpoint? endpoint = null);
 }

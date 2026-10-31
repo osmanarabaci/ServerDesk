@@ -3,8 +3,8 @@
 # Static instances (opsz 20, wght 400, GRAD 0) with only the icons below; FILL 0 and FILL 1.
 # Add an icon name to ICONS (keep it in sync with the app) and run this script.
 set -eu
-ICONS="add arrow_back arrow_forward bolt bookmark_add check_circle chevron_left chevron_right close content_copy
-dark_mode data_object database delete deployed_code desktop_windows dns draft edit error expand_more folder
+ICONS="add arrow_back arrow_downward arrow_forward arrow_upward bolt bookmark_add check_circle chevron_left chevron_right close content_copy
+create_new_folder dark_mode data_object database delete deployed_code desktop_windows dns draft edit error expand_more file_copy folder
 folder_open info key keyboard_command_key laptop_mac left_panel_close left_panel_open light_mode lock lock_open
 more_horiz play_arrow refresh search shield space_dashboard splitscreen_right star table terminal visibility
 visibility_off warning"
