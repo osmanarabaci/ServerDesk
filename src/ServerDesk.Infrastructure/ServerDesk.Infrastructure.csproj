@@ -12,7 +12,12 @@
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <PackageReference Include="Microsoft.Extensions.Logging" />
     <PackageReference Include="NSec.Cryptography" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <PackageReference Include="Dapper" />
     <PackageReference Include="Serilog.Extensions.Logging" />
     <PackageReference Include="Serilog.Sinks.File" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Inventory/Migrations/*.sql" LogicalName="ServerDesk.Migrations.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>
