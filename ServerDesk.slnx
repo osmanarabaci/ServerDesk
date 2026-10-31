@@ -5,6 +5,7 @@
     <Project Path="src/ServerDesk.Infrastructure/ServerDesk.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/ServerDesk.App.Tests/ServerDesk.App.Tests.csproj" />
     <Project Path="tests/ServerDesk.Core.Tests/ServerDesk.Core.Tests.csproj" />
     <Project Path="tests/ServerDesk.Infrastructure.Tests/ServerDesk.Infrastructure.Tests.csproj" />
   </Folder>

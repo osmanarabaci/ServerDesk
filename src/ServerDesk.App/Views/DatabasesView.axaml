@@ -1,0 +1,76 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ServerDesk.App.ViewModels"
+             x:Class="ServerDesk.App.Views.DatabasesView"
+             x:DataType="vm:DatabasesViewModel">
+  <Grid ColumnDefinitions="210,*">
+    <!-- Connections (real: database endpoints in the inventory) -->
+    <Border BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0.5,0">
+      <ScrollViewer Padding="8,12">
+        <StackPanel>
+          <TextBlock Classes="section" Text="Bağlantılar" Margin="8,0,8,4" />
+          <ListBox Classes="sidebar" ItemsSource="{Binding Connections}" SelectedItem="{Binding SelectedConnection}">
+            <ListBox.Styles>
+              <Style Selector="ListBoxItem:selected /template/ ContentPresenter, ListBoxItem:selected:focus /template/ ContentPresenter, ListBoxItem:selected:pointerover /template/ ContentPresenter">
+                <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+              </Style>
+              <Style Selector="ListBoxItem:selected TextBlock"><Setter Property="Foreground" Value="White" /></Style>
+            </ListBox.Styles>
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:DatabaseConnection">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="0,6">
+                  <TextBlock Classes="icon" Text="database" Foreground="{DynamicResource AccentBrush}" />
+                  <StackPanel Grid.Column="1">
+                    <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Engine}" FontSize="11" Classes="secondary" />
+                  </StackPanel>
+                  <Ellipse Grid.Column="2" Width="7" Height="7" Fill="{Binding EnvironmentColor}" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <TextBlock Text="Envanterde veritabanı bağlantısı yok. Bir sunucuya MSSQL, PostgreSQL veya MySQL uç noktası ekleyin."
+                     FontSize="11.5" Classes="secondary" TextWrapping="Wrap" Margin="8,4" IsVisible="{Binding !Connections.Count}" />
+          <TextBlock Classes="section" Text="Tablolar" Margin="8,14,8,4" />
+          <TextBlock Text="Bağlandıktan sonra listelenir." FontSize="11.5" Classes="tertiary" Margin="8,2" />
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+
+    <DockPanel Grid.Column="1">
+      <Border DockPanel.Dock="Top" Padding="14,8" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.5">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="12">
+            <ToggleSwitch IsChecked="{Binding IsReadOnly}" OnContent="Salt-okunur" OffContent="Salt-okunur" FontSize="12" MinWidth="0" />
+            <Button Classes="accent" Height="24" Padding="12,0" FontSize="12" Command="{Binding RunCommand}">
+              <StackPanel Orientation="Horizontal" Spacing="4">
+                <TextBlock Classes="icon filled" Text="play_arrow" FontSize="16" Foreground="White" />
+                <TextBlock Text="Çalıştır" VerticalAlignment="Center" />
+                <TextBlock Text="⌘↵" Opacity="0.75" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <TextBlock Text="{Binding SelectedConnection.Name, FallbackValue='Bağlantı seçilmedi'}" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding SelectedConnection.Host, FallbackValue=''}" FontSize="11.5" Classes="secondary" VerticalAlignment="Center" />
+            <Border Classes="badge" Padding="6,2" Background="{Binding SelectedConnection.Environment.Background}"
+                    IsVisible="{Binding SelectedConnection, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <TextBlock Text="{Binding SelectedConnection.Environment.Name}" Foreground="{Binding SelectedConnection.Environment.Color}" />
+            </Border>
+            <Border Classes="preview"><TextBlock Text="{Binding PreviewNote}" /></Border>
+          </StackPanel>
+        </DockPanel>
+      </Border>
+      <TextBox DockPanel.Dock="Top" Height="170" Text="{Binding Query}" AcceptsReturn="True" Classes="mono"
+               FontFamily="{StaticResource MonoFont}" FontSize="12.5" Padding="16,12" CornerRadius="0"
+               BorderThickness="0,0,0,0.5" BorderBrush="{DynamicResource SepBrush}" Background="{DynamicResource WinBrush}" />
+      <Border DockPanel.Dock="Top" Padding="16,6" Background="{DynamicResource ToolbarBrush}" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.5">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Ellipse Width="6" Height="6" Fill="{StaticResource UnknownBrush}" />
+          <TextBlock Text="Hazır · sorgular F4’te salt-okunur oturumla çalışacak" FontSize="11.5" Classes="secondary" />
+        </StackPanel>
+      </Border>
+      <Panel />
+    </DockPanel>
+  </Grid>
+</UserControl>

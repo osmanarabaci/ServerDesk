@@ -1,0 +1,95 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ServerDesk.App.ViewModels"
+             x:Class="ServerDesk.App.Views.CommandsView"
+             x:DataType="vm:CommandsViewModel">
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Padding="16,10" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.5">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Right" Text="Etkileşimli shell’deki her komut yakalanamaz; uygulamadan başlatılanlar ayrıca izlenir."
+                   FontSize="11.5" Classes="secondary" VerticalAlignment="Center" />
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <ListBox Classes="seg" ItemsSource="{Binding Tabs}" SelectedItem="{Binding Tab}">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:SegmentOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <Border Classes="preview" IsVisible="{Binding !IsHistory}"><TextBlock Text="{Binding PreviewNote}" /></Border>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <Panel>
+      <!-- History: real, empty until sessions exist -->
+      <DockPanel IsVisible="{Binding IsHistory}">
+        <Border DockPanel.Dock="Top" Padding="24,6" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.5">
+          <Grid ColumnDefinitions="2.4*,150,60,60,*,150" ColumnSpacing="10">
+            <Grid.Styles>
+              <Style Selector="TextBlock"><Setter Property="FontSize" Value="11" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Foreground" Value="{DynamicResource Label2Brush}" /></Style>
+            </Grid.Styles>
+            <TextBlock Text="Komut" /><TextBlock Grid.Column="1" Text="Sunucu" /><TextBlock Grid.Column="2" Text="Saat" />
+            <TextBlock Grid.Column="3" Text="Çıkış" /><TextBlock Grid.Column="4" Text="Kaynak" />
+          </Grid>
+        </Border>
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
+          <TextBlock Classes="icon tertiary" Text="keyboard_command_key" FontSize="40" />
+          <TextBlock Text="Henüz komut geçmişi yok" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center" />
+          <TextBlock Text="Terminal oturumları (F2) ve Komut Merkezi’nden çalıştırılanlar burada listelenir." FontSize="12.5" Classes="secondary" HorizontalAlignment="Center" />
+        </StackPanel>
+      </DockPanel>
+
+      <!-- Favorites (sample) -->
+      <ScrollViewer IsVisible="{Binding IsFavorites}" Padding="16">
+        <ItemsControl ItemsSource="{Binding Favorites}">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemWidth="300" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:CommandSample">
+              <Border Classes="card" Padding="14,12" Margin="0,0,12,12">
+                <StackPanel Spacing="8">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Classes="icon filled" Text="star" FontSize="16" Foreground="{StaticResource StarBrush}" />
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                  </StackPanel>
+                  <Border CornerRadius="6" Padding="9,7" Background="{DynamicResource SegBrush}">
+                    <TextBlock Classes="mono" Text="{Binding Command}" FontSize="12" />
+                  </Border>
+                  <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                    <Button Classes="ghost" Height="22" Padding="10,0" Content="Kaldır" FontSize="12" Command="{Binding $parent[UserControl].((vm:CommandsViewModel)DataContext).RunCommand}" />
+                    <Button Classes="accent" Height="22" Padding="12,0" FontSize="12" Content="Çalıştır…" Command="{Binding $parent[UserControl].((vm:CommandsViewModel)DataContext).RunCommand}" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+
+      <!-- Templates (sample) -->
+      <ScrollViewer IsVisible="{Binding IsTemplates}" Padding="16">
+        <ItemsControl ItemsSource="{Binding Templates}">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemWidth="340" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:CommandSample">
+              <Border Classes="card" Padding="14,12" Margin="0,0,12,12">
+                <StackPanel Spacing="8">
+                  <DockPanel>
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding Detail}" FontSize="11" Classes="tertiary" VerticalAlignment="Center" />
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <TextBlock Classes="icon" Text="data_object" FontSize="16" Foreground="{DynamicResource AccentBrush}" />
+                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </DockPanel>
+                  <Border CornerRadius="6" Padding="9,7" Background="{DynamicResource SegBrush}">
+                    <TextBlock Classes="mono" Text="{Binding Command}" FontSize="12" TextWrapping="Wrap" />
+                  </Border>
+                  <Button Classes="accent" Height="22" Padding="12,0" FontSize="12" Content="Kullan…" HorizontalAlignment="Right"
+                          Command="{Binding $parent[UserControl].((vm:CommandsViewModel)DataContext).RunCommand}" />
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+    </Panel>
+  </DockPanel>
+</UserControl>

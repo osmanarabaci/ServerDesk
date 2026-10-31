@@ -1,0 +1,69 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ServerDesk.App.ViewModels"
+             x:Class="ServerDesk.App.Views.DashboardView"
+             x:DataType="vm:DashboardViewModel">
+  <ScrollViewer Padding="24,22,24,28">
+    <StackPanel Spacing="18">
+      <ItemsControl ItemsSource="{Binding Metrics}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate><UniformGrid Columns="4" ColumnSpacing="12" /></ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:Metric">
+            <Button Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                    Command="{Binding $parent[UserControl].((vm:DashboardViewModel)DataContext).OpenCommand}" CommandParameter="{Binding}">
+              <Border Classes="card" Padding="16,14">
+                <StackPanel Spacing="4">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Ellipse Width="7" Height="7" Fill="{Binding Color}" />
+                    <TextBlock Text="{Binding Label}" FontSize="12" Classes="secondary" />
+                  </StackPanel>
+                  <TextBlock Text="{Binding Value}" FontSize="28" FontWeight="SemiBold" LetterSpacing="-0.5" Foreground="{DynamicResource LabelBrush}" />
+                  <TextBlock Text="{Binding Summary}" FontSize="11.5" Classes="secondary" />
+                </StackPanel>
+              </Border>
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+
+      <Grid ColumnDefinitions="1.35*,*" ColumnSpacing="12">
+        <Border Classes="card" VerticalAlignment="Top">
+          <StackPanel>
+            <DockPanel Margin="16,12,16,8">
+              <TextBlock DockPanel.Dock="Right" Text="Sağlık taraması F3’te" FontSize="11" Classes="secondary" VerticalAlignment="Center" />
+              <TextBlock Text="Dikkat gerektirenler" FontWeight="SemiBold" />
+            </DockPanel>
+            <Border Classes="cardrow" Padding="16,28">
+              <StackPanel Spacing="6" HorizontalAlignment="Center">
+                <TextBlock Classes="icon tertiary" Text="check_circle" FontSize="28" />
+                <TextBlock Text="CPU, RAM, disk eşikleri ve servis kontrolleri sağlık panelinde izlenecek."
+                           FontSize="12" Classes="secondary" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="360" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <StackPanel Grid.Column="1" Spacing="12">
+          <Border Classes="card">
+            <StackPanel>
+              <TextBlock Text="Son bağlantılar" FontWeight="SemiBold" Margin="16,12,16,8" />
+              <Border Classes="cardrow" Padding="16,12">
+                <TextBlock Text="Henüz bağlantı yok. SSH ve RDP oturumları F2’de." FontSize="12" Classes="secondary" TextWrapping="Wrap" />
+              </Border>
+            </StackPanel>
+          </Border>
+          <Border Classes="card">
+            <StackPanel>
+              <TextBlock Text="Workspace’ler" FontWeight="SemiBold" Margin="16,12,16,8" />
+              <Border Classes="cardrow" Padding="16,12">
+                <TextBlock Text="Kayıtlı bağlantı düzenleri F2’de." FontSize="12" Classes="secondary" TextWrapping="Wrap" />
+              </Border>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </Grid>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

@@ -1,0 +1,84 @@
+using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using ServerDesk.App.Presentation;
+using ServerDesk.App.Services;
+using ServerDesk.Core.Inventory;
+
+namespace ServerDesk.App.ViewModels;
+
+public sealed record EndpointRow(string Icon, string Label, string Detail);
+
+/// <summary>Server detail page: header, connections, health (F3), services (F3) and the record card.</summary>
+public sealed partial class ServerDetailViewModel : ObservableObject
+{
+    private readonly InventoryStore _store;
+    private readonly IShellNavigator _navigator;
+
+    public ServerDetailViewModel(InventoryStore store, IShellNavigator navigator, Guid serverId)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(navigator);
+        _store = store;
+        _navigator = navigator;
+        ServerId = serverId;
+        _store.Changed += (_, _) => Load();
+        Load();
+    }
+
+    public Guid ServerId { get; }
+
+    [ObservableProperty]
+    public partial ServerRowViewModel? Row { get; private set; }
+
+    public string OsIcon => Row?.IsWindows == true ? "desktop_windows" : "dns";
+
+    public string FavoriteLabel => Row?.IsFavorite == true ? "Favoride" : "Favorilere ekle";
+
+    public string Summary => Row is null ? "" : $"{Row.Host} · {Row.Os} · {Row.GroupText}";
+
+    public IReadOnlyList<EndpointRow> Connections => Row is null ? [] : Row.Server.Endpoints.Select(e => e.Protocol switch
+    {
+        EndpointProtocol.Ssh => new EndpointRow("terminal", "SSH Terminal", $"Port {e.Port} · {Credential(e)}"),
+        EndpointProtocol.Rdp => new EndpointRow("desktop_windows", "Uzak Masaüstü (RDP)", $"Port {e.Port} · {Credential(e)}"),
+        var p => new EndpointRow("database", OsText.ProtocolName(p), $"Port {e.Port} · {Credential(e)}"),
+    }).Concat(Row.Server.Endpoints.Any(e => e.Protocol == EndpointProtocol.Ssh)
+        ? [new EndpointRow("folder_open", "SFTP", "SSH bağlantısı üzerinden")]
+        : []).ToList();
+
+    public IReadOnlyList<InfoPair> Record => Row is null ? [] :
+    [
+        new InfoPair("IP / Host", Row.Host),
+        new InfoPair("İşletim sistemi", Row.Os),
+        new InfoPair("Ortam", Row.Environment.Name),
+        new InfoPair("Grup", Row.GroupText),
+        new InfoPair("Etiketler", Row.Tags.Length > 0 ? Row.Tags : "—"),
+        new InfoPair("Notlar", Row.Server.Notes ?? "—"),
+        new InfoPair("Eklendi", Row.Server.CreatedAt.ToLocalTime().ToString("d MMM yyyy HH:mm", CultureInfo.GetCultureInfo("tr-TR"))),
+        new InfoPair("Güncellendi", Row.Server.UpdatedAt.ToLocalTime().ToString("d MMM yyyy HH:mm", CultureInfo.GetCultureInfo("tr-TR"))),
+    ];
+
+    private static string Credential(ServerEndpoint endpoint) =>
+        endpoint.CredentialId is null ? "kimlik atanmamış" : "kasadaki kimlik";
+
+    private void Load()
+    {
+        var server = _store.Find(ServerId);
+        Row = server is null ? null : new ServerRowViewModel(server, _store.Search.GroupPath(server.GroupId),
+            string.Join(", ", server.TagIds.Select(id => _store.Snapshot.Tags.FirstOrDefault(t => t.Id == id)?.Name).OfType<string>()),
+            false);
+        OnPropertyChanged(string.Empty);
+    }
+
+    [RelayCommand]
+    private async Task ToggleFavoriteAsync() => await _store.ToggleFavoriteAsync(ServerId);
+
+    [RelayCommand]
+    private void Edit()
+    {
+        if (Row is not null) _navigator.OpenEditor(Row.Server);
+    }
+
+    [RelayCommand]
+    private void Connect() => _navigator.ShowToast("Bağlantılar F2'de (SSH, RDP ve Workspace) eklenecek.");
+}

@@ -1,0 +1,367 @@
+using System.Collections.ObjectModel;
+using Avalonia;
+using Avalonia.Media;
+using Avalonia.Styling;
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using ServerDesk.App.Presentation;
+using ServerDesk.App.Services;
+using ServerDesk.Core.Inventory;
+
+namespace ServerDesk.App.ViewModels;
+
+public enum Page
+{
+    Dashboard,
+    Servers,
+    Detail,
+    Terminal,
+    Sftp,
+    Databases,
+    Containers,
+    Commands,
+}
+
+public sealed record NavItem(Page Page, string Label, string Icon, string Shortcut);
+
+public sealed record FavoriteItem(Guid Id, string Name, IBrush EnvironmentColor);
+
+public sealed record GroupItem(Guid Id, string Name, int Count, Thickness Indent);
+
+/// <summary>Window shell: sidebar, toolbar, page switching, lock screen, sheets and toasts.</summary>
+public sealed partial class ShellViewModel : ObservableObject, IShellNavigator
+{
+    private readonly InventoryStore _store;
+    private readonly VaultService _vault;
+    private readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromSeconds(2.6) };
+    private Page _previousPage = Page.Servers;
+    private bool _syncingNav;
+
+    public ShellViewModel(InventoryStore store, VaultService vault)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(vault);
+        _store = store;
+        _vault = vault;
+
+        Lock = new LockViewModel(vault);
+        Servers = new ServersViewModel(store, this);
+        Dashboard = new DashboardViewModel(store, this);
+        Terminal = new TerminalViewModel(this);
+        Sftp = new SftpViewModel(store, this);
+        Databases = new DatabasesViewModel(store, this);
+        Containers = new ContainersViewModel(this);
+        Commands = new CommandsViewModel(this);
+
+        _store.Changed += (_, _) => RefreshSidebar();
+        _vault.StateChanged += (_, _) => OnVaultStateChanged();
+        _toastTimer.Tick += (_, _) =>
+        {
+            _toastTimer.Stop();
+            Toast = null;
+        };
+
+        SelectedNav = NavItems[0];
+        OnVaultStateChanged();
+    }
+
+    public LockViewModel Lock { get; }
+
+    public ServersViewModel Servers { get; }
+
+    public DashboardViewModel Dashboard { get; }
+
+    public TerminalViewModel Terminal { get; }
+
+    public SftpViewModel Sftp { get; }
+
+    public DatabasesViewModel Databases { get; }
+
+    public ContainersViewModel Containers { get; }
+
+    public CommandsViewModel Commands { get; }
+
+    public IReadOnlyList<NavItem> NavItems { get; } =
+    [
+        new(Page.Dashboard, "Dashboard", "space_dashboard", "1"),
+        new(Page.Servers, "Sunucular", "dns", "2"),
+        new(Page.Terminal, "Terminal", "terminal", "3"),
+        new(Page.Sftp, "SFTP", "folder_open", "4"),
+        new(Page.Databases, "Databases", "database", "5"),
+        new(Page.Containers, "Containers", "deployed_code", "6"),
+        new(Page.Commands, "Komutlar", "keyboard_command_key", "7"),
+    ];
+
+    public ObservableCollection<FavoriteItem> Favorites { get; } = [];
+
+    public ObservableCollection<GroupItem> Groups { get; } = [];
+
+    [ObservableProperty]
+    public partial NavItem? SelectedNav { get; set; }
+
+    [ObservableProperty]
+    public partial GroupItem? SelectedGroup { get; set; }
+
+    [ObservableProperty]
+    public partial Page CurrentPage { get; private set; }
+
+    [ObservableProperty]
+    public partial object? CurrentContent { get; private set; }
+
+    [ObservableProperty]
+    public partial string Title { get; private set; } = "";
+
+    [ObservableProperty]
+    public partial string Subtitle { get; private set; } = "";
+
+    [ObservableProperty]
+    public partial bool ShowBack { get; private set; }
+
+    [ObservableProperty]
+    public partial string Query { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SidebarWidth), nameof(ToolbarLeadingInset))]
+    public partial bool IsSidebarOpen { get; set; } = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ThemeIcon))]
+    public partial bool IsDark { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsLocked { get; private set; } = true;
+
+    [ObservableProperty]
+    public partial string VaultText { get; private set; } = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSheet), nameof(ActiveSheet))]
+    public partial ServerEditorViewModel? Editor { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSheet), nameof(ActiveSheet))]
+    public partial QuickConnectViewModel? QuickConnectSheet { get; private set; }
+
+    public object? ActiveSheet => (object?)Editor ?? QuickConnectSheet;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasToast))]
+    public partial string? Toast { get; private set; }
+
+    public bool HasSheet => ActiveSheet is not null;
+
+    public bool HasToast => Toast is not null;
+
+    public double SidebarWidth => IsSidebarOpen ? 232 : 0;
+
+    /// <summary>Space for the macOS traffic lights, which sit in the sidebar header or, when it is hidden, the toolbar.</summary>
+    public static double TrafficLightsInset => OperatingSystem.IsMacOS() ? 70 : 0;
+
+    /// <summary>Toolbar padding that keeps the Windows caption buttons (top right) clear.</summary>
+    public static Thickness ToolbarPadding => new(16, 0, OperatingSystem.IsWindows() ? 150 : 12, 0);
+
+    public Thickness ToolbarLeadingInset => new(IsSidebarOpen ? 0 : TrafficLightsInset, 0, 0, 0);
+
+    public string ThemeIcon => IsDark ? "light_mode" : "dark_mode";
+
+    /// <summary>Loads the inventory; called once the window is up.</summary>
+    public async Task InitializeAsync()
+    {
+        await _store.ReloadAsync();
+        Go(Page.Dashboard);
+    }
+
+    partial void OnSelectedNavChanged(NavItem? value)
+    {
+        if (!_syncingNav && value is not null && value.Page != CurrentPage) Go(value.Page);
+    }
+
+    /// <summary>Highlights the sidebar entry for a page without navigating again.</summary>
+    private void SyncNav(Page page)
+    {
+        _syncingNav = true;
+        SelectedNav = NavItems.FirstOrDefault(n => n.Page == (page == Page.Detail ? Page.Servers : page));
+        _syncingNav = false;
+    }
+
+    partial void OnSelectedGroupChanged(GroupItem? value)
+    {
+        if (value is null) return;
+        Servers.GroupFilter = value.Id;
+        Go(Page.Servers, keepGroupFilter: true);
+    }
+
+    partial void OnQueryChanged(string value)
+    {
+        Servers.Query = value;
+        if (value.Length > 0 && CurrentPage != Page.Servers) Go(Page.Servers, keepGroupFilter: true);
+    }
+
+    partial void OnIsDarkChanged(bool value)
+    {
+        if (Application.Current is { } app) app.RequestedThemeVariant = value ? ThemeVariant.Dark : ThemeVariant.Light;
+    }
+
+    public void Go(Page page, bool keepGroupFilter = false)
+    {
+        if (page == Page.Servers && !keepGroupFilter) Servers.GroupFilter = null;
+        if (page != Page.Detail) _previousPage = page;
+        if (page != Page.Servers || !keepGroupFilter) SelectedGroup = null;
+
+        CurrentPage = page;
+        CurrentContent = page switch
+        {
+            Page.Dashboard => Dashboard,
+            Page.Servers => Servers,
+            Page.Terminal => Terminal,
+            Page.Sftp => Sftp,
+            Page.Databases => Databases,
+            Page.Containers => Containers,
+            Page.Commands => Commands,
+            _ => CurrentContent,
+        };
+        SyncNav(page);
+        UpdateTitle();
+    }
+
+    public void OpenDetail(Guid serverId)
+    {
+        CurrentContent = new ServerDetailViewModel(_store, this, serverId);
+        CurrentPage = Page.Detail;
+        SyncNav(Page.Detail);
+        Servers.Select(serverId);
+        UpdateTitle();
+    }
+
+    public void OpenEditor(Server? server) => OpenEditor(server, template: null);
+
+    private void OpenEditor(Server? server, Server? template) =>
+        Editor = new ServerEditorViewModel(_store, server, saved =>
+        {
+            var wasNew = server is null;
+            Editor = null;
+            if (saved is not null)
+            {
+                ShowToast(wasNew ? $"{saved.Name} envantere eklendi" : $"{saved.Name} kaydedildi");
+                Servers.Select(saved.Id);
+            }
+            else if (server is not null && _store.Find(server.Id) is null)
+            {
+                ShowToast($"{server.Name} silindi");
+                if (CurrentPage == Page.Detail) Go(Page.Servers);
+            }
+            UpdateTitle();
+        }, template);
+
+    public void ShowToast(string message)
+    {
+        Toast = message;
+        _toastTimer.Stop();
+        _toastTimer.Start();
+    }
+
+    private void UpdateTitle()
+    {
+        (Title, Subtitle) = CurrentPage switch
+        {
+            Page.Dashboard => ("Dashboard", $"{_store.Snapshot.Servers.Count} sunucu · 0 açık oturum"),
+            Page.Servers => ("Sunucular", Servers.HasGroupFilter ? $"Grup: {Servers.GroupFilterLabel}" : "Envanter"),
+            Page.Detail when CurrentContent is ServerDetailViewModel { Row: { } row } =>
+                (row.Name, $"{row.Environment.Name} · {row.GroupText}"),
+            Page.Terminal => ("Terminal", "Açık oturum yok"),
+            Page.Sftp => ("SFTP", "Dosya aktarımı"),
+            Page.Databases => ("Databases", "MSSQL · PostgreSQL · MySQL"),
+            Page.Containers => ("Containers", "Kubernetes · Docker"),
+            Page.Commands => ("Komut Merkezi", "Geçmiş · favoriler · şablonlar"),
+            _ => (Title, Subtitle),
+        };
+        ShowBack = CurrentPage == Page.Detail;
+    }
+
+    private void RefreshSidebar()
+    {
+        Favorites.Clear();
+        foreach (var server in _store.Snapshot.Servers.Where(s => s.IsFavorite).OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase).Take(7))
+            Favorites.Add(new FavoriteItem(server.Id, server.Name, EnvironmentStyle.For(server.Environment).Color));
+
+        var selected = SelectedGroup?.Id;
+        Groups.Clear();
+        var groups = _store.Snapshot.Groups;
+        var counts = _store.Snapshot.Servers.Where(s => s.GroupId is not null).GroupBy(s => s.GroupId!.Value).ToDictionary(g => g.Key, g => g.Count());
+        void Add(Guid? parent, int depth)
+        {
+            foreach (var group in groups.Where(g => g.ParentId == parent).OrderBy(g => g.SortOrder).ThenBy(g => g.Name, StringComparer.CurrentCulture))
+            {
+                var total = Descendants(group.Id).Sum(id => counts.GetValueOrDefault(id));
+                Groups.Add(new GroupItem(group.Id, group.Name, total, new Thickness(depth * 14, 0, 0, 0)));
+                Add(group.Id, depth + 1);
+            }
+        }
+        IEnumerable<Guid> Descendants(Guid id) => groups.Where(g => g.ParentId == id).SelectMany(g => Descendants(g.Id)).Prepend(id);
+        Add(null, 0);
+        SelectedGroup = Groups.FirstOrDefault(g => g.Id == selected);
+        UpdateVaultText();
+        UpdateTitle();
+    }
+
+    private void OnVaultStateChanged()
+    {
+        IsLocked = !_vault.IsUnlocked;
+        if (IsLocked)
+        {
+            Editor = null;
+            QuickConnectSheet = null;
+            Lock.Reset();
+        }
+        UpdateVaultText();
+    }
+
+    private void UpdateVaultText() => VaultText = $"{_vault.CredentialCount} kimlik · ⌘L ile kilitle";
+
+    [RelayCommand]
+    private void ToggleSidebar() => IsSidebarOpen = !IsSidebarOpen;
+
+    [RelayCommand]
+    private void ToggleTheme() => IsDark = !IsDark;
+
+    [RelayCommand]
+    private void LockNow() => _vault.Lock();
+
+    [RelayCommand]
+    private void GoBack() => Go(_previousPage, keepGroupFilter: true);
+
+    [RelayCommand]
+    private void GoTo(Page page) => Go(page);
+
+    [RelayCommand]
+    private void OpenFavorite(FavoriteItem? item)
+    {
+        if (item is not null) OpenDetail(item.Id);
+    }
+
+    [RelayCommand]
+    private void AddServer() => OpenEditor(null);
+
+    [RelayCommand]
+    private void QuickConnect()
+    {
+        Editor = null;
+        QuickConnectSheet = new QuickConnectViewModel(
+            target =>
+            {
+                QuickConnectSheet = null;
+                OpenEditor(null, target);
+            },
+            ShowToast,
+            () => QuickConnectSheet = null);
+    }
+
+    /// <summary>Esc or a click on the dimmed area: closes the open sheet.</summary>
+    [RelayCommand]
+    private void Dismiss()
+    {
+        Editor = null;
+        QuickConnectSheet = null;
+    }
+}

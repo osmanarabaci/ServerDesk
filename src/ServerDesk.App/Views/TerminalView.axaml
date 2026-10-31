@@ -1,0 +1,19 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ServerDesk.App.ViewModels"
+             x:Class="ServerDesk.App.Views.TerminalView"
+             x:DataType="vm:TerminalViewModel">
+  <!-- Design: noSessions empty state -->
+  <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
+    <TextBlock Classes="icon tertiary" Text="terminal" FontSize="44" />
+    <TextBlock Text="Açık oturum yok" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center" />
+    <TextBlock Text="Sunucular listesinden bir sunucu seçin ya da hızlıca bağlanın." FontSize="12.5" Classes="secondary" HorizontalAlignment="Center" />
+    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,4,0,0">
+      <Button Classes="ctl" Height="26" Padding="12,0" FontSize="12.5" Content="Sunuculara git"
+              Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).GoToCommand}" CommandParameter="{x:Static vm:Page.Servers}" />
+      <Button Classes="accent" Height="26" Padding="12,0" Content="Quick Connect…"
+              Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).QuickConnectCommand}" />
+    </StackPanel>
+    <TextBlock Text="{Binding PreviewNote}" FontSize="11.5" Classes="tertiary" HorizontalAlignment="Center" Margin="0,8,0,0" />
+  </StackPanel>
+</UserControl>

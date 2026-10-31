@@ -1,8 +1,31 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ServerDesk.App.ViewModels"
+             xmlns:views="using:ServerDesk.App.Views"
              x:Class="ServerDesk.App.App"
-             RequestedThemeVariant="Default">
+             RequestedThemeVariant="Light">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="/Theme/Tokens.axaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
+
   <Application.Styles>
-    <FluentTheme />
+    <FluentTheme DensityStyle="Compact" />
+    <StyleInclude Source="/Theme/Controls.axaml" />
   </Application.Styles>
+
+  <!-- Page view models → views -->
+  <Application.DataTemplates>
+    <DataTemplate DataType="vm:DashboardViewModel"><views:DashboardView /></DataTemplate>
+    <DataTemplate DataType="vm:ServersViewModel"><views:ServersView /></DataTemplate>
+    <DataTemplate DataType="vm:ServerDetailViewModel"><views:ServerDetailView /></DataTemplate>
+    <DataTemplate DataType="vm:TerminalViewModel"><views:TerminalView /></DataTemplate>
+    <DataTemplate DataType="vm:SftpViewModel"><views:SftpView /></DataTemplate>
+    <DataTemplate DataType="vm:DatabasesViewModel"><views:DatabasesView /></DataTemplate>
+    <DataTemplate DataType="vm:ContainersViewModel"><views:ContainersView /></DataTemplate>
+    <DataTemplate DataType="vm:CommandsViewModel"><views:CommandsView /></DataTemplate>
+  </Application.DataTemplates>
 </Application>

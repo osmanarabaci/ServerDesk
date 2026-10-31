@@ -1,32 +1,172 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:ServerDesk.App.ViewModels"
+        xmlns:views="using:ServerDesk.App.Views"
         x:Class="ServerDesk.App.Views.MainWindow"
-        x:DataType="vm:MainWindowViewModel"
+        x:DataType="vm:ShellViewModel"
         Title="ServerDesk"
-        Width="1280" Height="800"
-        MinWidth="900" MinHeight="560"
-        WindowStartupLocation="CenterScreen">
-  <Grid ColumnDefinitions="220,*">
-    <Border Grid.Column="0" Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
-      <DockPanel Margin="12">
-        <TextBlock DockPanel.Dock="Top" Text="ServerDesk" FontSize="20" FontWeight="SemiBold" Margin="8,4,8,16" />
-        <TextBlock DockPanel.Dock="Bottom" Text="{Binding DataRoot}" FontSize="11" Opacity="0.6"
-                   TextWrapping="Wrap" Margin="8,0" />
-        <ListBox ItemsSource="{Binding NavigationItems}" SelectedItem="{Binding SelectedItem}"
-                 Background="Transparent">
-          <ListBox.ItemTemplate>
-            <DataTemplate x:DataType="vm:NavigationItem">
-              <TextBlock Text="{Binding Title}" />
-            </DataTemplate>
-          </ListBox.ItemTemplate>
-        </ListBox>
+        Width="1280" Height="800" MinWidth="1120" MinHeight="700"
+        WindowStartupLocation="CenterScreen"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaTitleBarHeightHint="52">
+  <Grid ColumnDefinitions="Auto,*">
+
+    <!-- Sidebar (232px, collapses to 0) -->
+    <Border Grid.Column="0" Width="{Binding SidebarWidth}" ClipToBounds="True"
+            Background="{DynamicResource SidebarBrush}"
+            BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0.5,0">
+      <DockPanel Width="232" HorizontalAlignment="Left">
+        <Border DockPanel.Dock="Top" Height="52" Background="Transparent" PointerPressed="OnDragAreaPressed">
+          <Grid ColumnDefinitions="*,Auto" Margin="18,0,10,0">
+            <Button Grid.Column="1" Classes="ghost icon" Command="{Binding ToggleSidebarCommand}"
+                    ToolTip.Tip="Kenar çubuğunu gizle (⌃⌘S)">
+              <TextBlock Classes="icon" Text="left_panel_close" />
+            </Button>
+          </Grid>
+        </Border>
+
+        <!-- Vault status -->
+        <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0.5,0,0" Padding="14,10">
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <TextBlock Classes="icon" Text="lock_open" Foreground="{StaticResource OnlineBrush}" Margin="0,0,8,0" />
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock Text="Kasa açık" FontSize="12" FontWeight="SemiBold" />
+              <TextBlock Text="{Binding VaultText}" FontSize="11" Classes="secondary" />
+            </StackPanel>
+            <Button Grid.Column="2" Classes="ctl" Height="24" Padding="9,0" Content="Kilitle"
+                    Command="{Binding LockNowCommand}" ToolTip.Tip="Kasayı kilitle (⌘L)" />
+          </Grid>
+        </Border>
+
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="10,0,10,12">
+          <StackPanel Spacing="16">
+            <StackPanel>
+              <TextBlock Classes="section" Text="Çalışma Alanı" Margin="8,0,8,4" />
+              <ListBox Classes="sidebar" ItemsSource="{Binding NavItems}" SelectedItem="{Binding SelectedNav}" Tapped="OnNavTapped">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:NavItem">
+                    <Grid ColumnDefinitions="26,*" Height="28">
+                      <TextBlock Classes="icon" Text="{Binding Icon}" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Left" />
+                      <TextBlock Grid.Column="1" Text="{Binding Label}" VerticalAlignment="Center" />
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </StackPanel>
+
+            <StackPanel IsVisible="{Binding Favorites.Count}">
+              <TextBlock Classes="section" Text="Favoriler" Margin="8,0,8,4" />
+              <ItemsControl ItemsSource="{Binding Favorites}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:FavoriteItem">
+                    <Button Classes="ghost" Height="26" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                            Padding="8,0" Margin="0,0,0,1"
+                            Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).OpenFavoriteCommand}"
+                            CommandParameter="{Binding}">
+                      <Grid ColumnDefinitions="Auto,*,Auto">
+                        <Ellipse Width="7" Height="7" Fill="{Binding EnvironmentColor}" Margin="4,0,9,0" />
+                        <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12.5" TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center" Foreground="{DynamicResource LabelBrush}" />
+                        <Ellipse Grid.Column="2" Width="6" Height="6" Fill="{StaticResource UnknownBrush}" ToolTip.Tip="Durum bilinmiyor (F3)" />
+                      </Grid>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+
+            <StackPanel>
+              <TextBlock Classes="section" Text="Workspace’ler" Margin="8,0,8,4" />
+              <TextBlock Text="Kayıtlı düzenler F2’de" FontSize="12" Classes="tertiary" Margin="8,2" />
+            </StackPanel>
+
+            <StackPanel IsVisible="{Binding Groups.Count}">
+              <TextBlock Classes="section" Text="Gruplar" Margin="8,0,8,4" />
+              <ListBox Classes="sidebar" ItemsSource="{Binding Groups}" SelectedItem="{Binding SelectedGroup}">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:GroupItem">
+                    <Grid ColumnDefinitions="26,*,Auto" Height="26" Margin="{Binding Indent}">
+                      <TextBlock Classes="icon secondary" Text="folder" FontSize="16" HorizontalAlignment="Left" />
+                      <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Grid.Column="2" Text="{Binding Count}" FontSize="11" Classes="tertiary" VerticalAlignment="Center" />
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
       </DockPanel>
     </Border>
 
-    <StackPanel Grid.Column="1" Margin="32" Spacing="8">
-      <TextBlock Text="{Binding SelectedItem.Title}" FontSize="28" FontWeight="SemiBold" />
-      <TextBlock Text="Bu modül sonraki fazlarda geliştirilecek." Opacity="0.7" />
-    </StackPanel>
+    <!-- Main column -->
+    <Grid Grid.Column="1" RowDefinitions="52,*">
+      <Border Grid.Row="0" Background="{DynamicResource ToolbarBrush}" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.5"
+              Padding="{Binding ToolbarPadding}" PointerPressed="OnDragAreaPressed">
+        <DockPanel Margin="{Binding ToolbarLeadingInset}">
+          <Button DockPanel.Dock="Left" Classes="ghost icon" Margin="0,0,8,0" IsVisible="{Binding !IsSidebarOpen}"
+                  Command="{Binding ToggleSidebarCommand}" ToolTip.Tip="Kenar çubuğunu göster (⌃⌘S)">
+            <TextBlock Classes="icon" Text="left_panel_open" />
+          </Button>
+          <Button DockPanel.Dock="Left" Classes="ghost icon" Width="28" Margin="0,0,6,0" IsVisible="{Binding ShowBack}"
+                  Command="{Binding GoBackCommand}" ToolTip.Tip="Geri">
+            <TextBlock Classes="icon" Text="chevron_left" FontSize="20" />
+          </Button>
+          <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center" Spacing="1">
+            <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="Bold" />
+            <TextBlock Text="{Binding Subtitle}" FontSize="11" Classes="secondary" />
+          </StackPanel>
+
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <TextBox x:Name="SearchBox" Classes="search" Width="230" Text="{Binding Query}" PlaceholderText="Sunucu, IP, etiket ara">
+              <TextBox.InnerLeftContent>
+                <TextBlock Classes="icon secondary" Text="search" FontSize="16" Margin="8,0,2,0" />
+              </TextBox.InnerLeftContent>
+            </TextBox>
+            <Button Classes="ghost icon" Command="{Binding AddServerCommand}" ToolTip.Tip="Sunucu ekle (⌘N)">
+              <TextBlock Classes="icon" Text="add" />
+            </Button>
+            <Button Classes="accent" Command="{Binding QuickConnectCommand}" ToolTip.Tip="Quick Connect (⌘K)">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <TextBlock Classes="icon" Text="bolt" FontSize="16" Foreground="White" />
+                <TextBlock Text="Quick Connect" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Border Classes="vsep" Height="20" Margin="2,0" />
+            <Button Classes="ghost icon" Height="28" Command="{Binding ToggleThemeCommand}" ToolTip.Tip="Görünümü değiştir">
+              <TextBlock Classes="icon" Text="{Binding ThemeIcon}" />
+            </Button>
+          </StackPanel>
+          <Panel />
+        </DockPanel>
+      </Border>
+
+      <ContentControl Grid.Row="1" Content="{Binding CurrentContent}" />
+
+      <!-- Toast -->
+      <Border Grid.Row="1" IsVisible="{Binding HasToast}" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+              Margin="0,0,0,22" Padding="14,9" CornerRadius="10" Background="#EB28282C" BoxShadow="0 8 24 0 #40000000">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBlock Classes="icon filled" Text="check_circle" Foreground="{StaticResource TerminalPromptBrush}" />
+          <TextBlock Text="{Binding Toast}" Foreground="White" FontSize="12.5" VerticalAlignment="Center" />
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- Sheet: dims the whole window (design scrim inset:0), centered over the main column -->
+    <Grid Grid.Column="0" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*" IsVisible="{Binding HasSheet}">
+      <Border Grid.ColumnSpan="2" Background="{DynamicResource ScrimBrush}" PointerPressed="OnScrimPressed" />
+      <Panel Width="{Binding SidebarWidth}" />
+      <ContentControl Grid.Column="1" Margin="0,52,0,0" Content="{Binding ActiveSheet}" HorizontalAlignment="Center" VerticalAlignment="Top">
+        <ContentControl.DataTemplates>
+          <DataTemplate DataType="vm:ServerEditorViewModel"><views:ServerEditorSheet /></DataTemplate>
+          <DataTemplate DataType="vm:QuickConnectViewModel"><views:QuickConnectSheet /></DataTemplate>
+        </ContentControl.DataTemplates>
+      </ContentControl>
+    </Grid>
+
+    <!-- Lock screen covers everything until the vault is open -->
+    <views:LockView Grid.Column="0" Grid.ColumnSpan="2" DataContext="{Binding Lock}"
+                    IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).IsLocked}" />
   </Grid>
 </Window>

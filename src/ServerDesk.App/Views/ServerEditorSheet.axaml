@@ -1,0 +1,104 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ServerDesk.App.ViewModels"
+             x:Class="ServerDesk.App.Views.ServerEditorSheet"
+             x:DataType="vm:ServerEditorViewModel">
+  <!-- Not in the design: built in the Quick Connect sheet's language (440px sheet, 110px label column). -->
+  <Border Classes="sheet" Width="500">
+    <StackPanel Spacing="14">
+      <StackPanel Spacing="3">
+        <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="Bold" />
+        <TextBlock Text="{Binding Subtitle}" FontSize="12" Classes="secondary" TextWrapping="Wrap" />
+      </StackPanel>
+
+      <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="9">
+        <TextBlock Classes="formlabel" Text="Ad" />
+        <TextBox Grid.Column="1" x:Name="NameBox" Classes="field" Text="{Binding Name}" PlaceholderText="örn. PRD-API-09" />
+
+        <TextBlock Grid.Row="1" Classes="formlabel" Text="Host / IP" />
+        <TextBox Grid.Row="1" Grid.Column="1" Classes="field mono" Text="{Binding Host}" PlaceholderText="10.10.4.77 veya host.ornek.local" />
+
+        <TextBlock Grid.Row="2" Classes="formlabel" Text="Ortam" />
+        <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+          <ComboBox Classes="field" Width="170" ItemsSource="{Binding EnvironmentOptions}" SelectedItem="{Binding Environment}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:EnvironmentOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <ComboBox Classes="field" Width="120" ItemsSource="{Binding OsOptions}" SelectedItem="{Binding Os}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:OsOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+        </StackPanel>
+
+        <TextBlock Grid.Row="3" Classes="formlabel" Text="Grup" />
+        <ComboBox Grid.Row="3" Grid.Column="1" Classes="field" ItemsSource="{Binding GroupOptions}" SelectedItem="{Binding Group}">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:GroupOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+
+        <TextBlock Grid.Row="4" Classes="formlabel" Text="Etiketler" />
+        <TextBox Grid.Row="4" Grid.Column="1" Classes="field" Text="{Binding Tags}" PlaceholderText="virgülle ayırın: nginx, kritik" />
+
+        <TextBlock Grid.Row="5" Classes="formlabel" Text="Bağlantılar" VerticalAlignment="Top" Margin="0,4,0,0" />
+        <StackPanel Grid.Row="5" Grid.Column="1" Spacing="6">
+          <ItemsControl ItemsSource="{Binding Endpoints}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:EndpointEditorViewModel">
+                <Grid ColumnDefinitions="140,80,Auto" ColumnSpacing="8" Margin="0,0,0,6">
+                  <ComboBox Classes="field" ItemsSource="{Binding Protocols}" SelectedItem="{Binding Protocol}">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:ProtocolOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                  <TextBox Grid.Column="1" Classes="field mono" Text="{Binding Port}" PlaceholderText="port" />
+                  <Button Grid.Column="2" Classes="ghost" Width="24" Height="24"
+                          Command="{Binding $parent[UserControl].((vm:ServerEditorViewModel)DataContext).RemoveEndpointCommand}"
+                          CommandParameter="{Binding}" ToolTip.Tip="Bağlantıyı kaldır">
+                    <TextBlock Classes="icon" Text="close" FontSize="15" />
+                  </Button>
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Button Classes="ghost" Height="22" Padding="6,0" HorizontalAlignment="Left" Foreground="{DynamicResource AccentBrush}"
+                  Command="{Binding AddEndpointCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <TextBlock Classes="icon" Text="add" FontSize="15" Foreground="{DynamicResource AccentBrush}" />
+              <TextBlock Text="Bağlantı ekle" FontSize="12" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <TextBlock Text="Kimlik bilgileri kasadan atanır (sonraki adım)." FontSize="11" Classes="tertiary" />
+        </StackPanel>
+
+        <TextBlock Grid.Row="6" Classes="formlabel" Text="Notlar" VerticalAlignment="Top" Margin="0,5,0,0" />
+        <TextBox Grid.Row="6" Grid.Column="1" Classes="field multiline" Text="{Binding Notes}" PlaceholderText="İsteğe bağlı" />
+
+        <CheckBox Grid.Row="7" Grid.Column="1" IsChecked="{Binding IsFavorite}" Content="Favorilere ekle" FontSize="12.5" MinHeight="0" />
+      </Grid>
+
+      <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsProduction}" Margin="122,0,0,0">
+        <TextBlock Classes="icon" Text="shield" FontSize="16" Foreground="{StaticResource DangerBrush}" />
+        <TextBlock Text="Production — kritik komutlar onay ister." FontSize="12" Foreground="{StaticResource DangerBrush}" VerticalAlignment="Center" />
+      </StackPanel>
+
+      <TextBlock Text="{Binding Error}" IsVisible="{Binding HasError}" FontSize="12" Foreground="{StaticResource DangerBrush}"
+                 Margin="122,0,0,0" TextWrapping="Wrap" />
+
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="8" IsVisible="{Binding !IsNew}">
+          <Button Classes="ctl danger" Height="26" Padding="12,0" FontSize="12.5" Content="Sil" Command="{Binding DeleteCommand}"
+                  IsVisible="{Binding !IsConfirmingDelete}" />
+          <Button Height="26" Padding="12,0" FontSize="12.5" FontWeight="SemiBold" Background="{StaticResource DangerBrush}" Foreground="White"
+                  Content="Silmeyi onayla" Command="{Binding DeleteCommand}" IsVisible="{Binding IsConfirmingDelete}" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+          <Button Classes="ctl" Height="26" Padding="14,0" FontSize="12.5" Content="Vazgeç" Command="{Binding CancelCommand}" />
+          <Button Classes="accent" Height="26" Padding="16,0" Content="Kaydet" Command="{Binding SaveCommand}" IsDefault="True" />
+        </StackPanel>
+      </DockPanel>
+    </StackPanel>
+  </Border>
+</UserControl>

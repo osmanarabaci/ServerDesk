@@ -1,0 +1,90 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ServerDesk.App.ViewModels"
+             x:Class="ServerDesk.App.Views.SftpView"
+             x:DataType="vm:SftpViewModel">
+  <UserControl.DataTemplates>
+    <DataTemplate DataType="vm:SampleRow">
+      <Grid ColumnDefinitions="22,*,70,80" ColumnSpacing="8" Height="26">
+        <TextBlock Classes="icon tertiary" Classes.filled="{Binding Icon, Converter={x:Static vm:Converters.IsFolder}}" Text="{Binding Icon}" FontSize="16" />
+        <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        <TextBlock Grid.Column="2" Text="{Binding Size}" FontSize="12" Classes="secondary" TextAlignment="Right" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="3" Text="{Binding Modified}" FontSize="12" Classes="secondary" TextAlignment="Right" VerticalAlignment="Center" />
+      </Grid>
+    </DataTemplate>
+  </UserControl.DataTemplates>
+
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Padding="16,10" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.5">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Right" Classes="secondary" FontSize="11.5" VerticalAlignment="Center"
+                   Text="{Binding SelectedServer.Host, StringFormat='SFTP · {0}', FallbackValue=''}" />
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <TextBlock Text="Sunucu" FontSize="12" Classes="secondary" VerticalAlignment="Center" />
+          <ComboBox Classes="field" Width="220" ItemsSource="{Binding Servers}" SelectedItem="{Binding SelectedServer}" PlaceholderText="SSH’li sunucu yok">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:ServerOption"><TextBlock Text="{Binding Name}" /></DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <Border Classes="badge" Background="{Binding SelectedServer.Environment.Background}" Padding="6,2" IsVisible="{Binding SelectedServer, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <TextBlock Text="{Binding SelectedServer.Environment.Name}" Foreground="{Binding SelectedServer.Environment.Color}" />
+          </Border>
+          <Border Classes="preview"><TextBlock Text="{Binding PreviewNote}" /></Border>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <!-- Transfers -->
+    <Border DockPanel.Dock="Bottom" Height="150" Background="{DynamicResource ToolbarBrush}" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0.5,0,0">
+      <StackPanel Margin="16,8">
+        <DockPanel Margin="0,0,0,4">
+          <TextBlock DockPanel.Dock="Right" Text="Çift tıkla: klasöre gir · Dosya seç, Yükle / İndir" FontSize="11" Classes="secondary" />
+          <TextBlock Text="Aktarımlar" FontSize="12" FontWeight="SemiBold" />
+        </DockPanel>
+        <TextBlock Text="Henüz aktarım yok." FontSize="12" Classes="tertiary" Margin="0,10,0,0" />
+      </StackPanel>
+    </Border>
+
+    <Grid ColumnDefinitions="*,92,*" ColumnSpacing="10" Margin="16,12">
+      <Border Classes="card">
+        <DockPanel>
+          <Border DockPanel.Dock="Top" Padding="12,10" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.5">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBlock Classes="icon secondary" Text="laptop_mac" />
+              <TextBlock Text="Bu bilgisayar" FontWeight="SemiBold" VerticalAlignment="Center" />
+              <TextBlock Classes="mono secondary" Text="~/Downloads" FontSize="12" VerticalAlignment="Center" />
+            </StackPanel>
+          </Border>
+          <ListBox Classes="plain" ItemsSource="{Binding LocalFiles}" Padding="6,4" />
+        </DockPanel>
+      </Border>
+
+      <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="8">
+        <Button Classes="ctl" Height="28" CornerRadius="7" HorizontalAlignment="Stretch" Command="{Binding TransferCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="Yükle" VerticalAlignment="Center" /><TextBlock Classes="icon" Text="arrow_forward" FontSize="16" /></StackPanel>
+        </Button>
+        <Button Classes="ctl" Height="28" CornerRadius="7" HorizontalAlignment="Stretch" Command="{Binding TransferCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Classes="icon" Text="arrow_back" FontSize="16" /><TextBlock Text="İndir" VerticalAlignment="Center" /></StackPanel>
+        </Button>
+      </StackPanel>
+
+      <Border Grid.Column="2" Classes="card">
+        <DockPanel>
+          <Border DockPanel.Dock="Top" Padding="12,10" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.5">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Classes="icon secondary" Text="dns" />
+              <TextBlock Text="{Binding SelectedServer.Name, FallbackValue='Sunucu'}" FontWeight="SemiBold" VerticalAlignment="Center" />
+              <ItemsControl ItemsSource="{Binding Crumbs}" VerticalAlignment="Center">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="x:String"><TextBlock Classes="mono secondary" Text="{Binding}" FontSize="12" /></DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+          <ListBox Classes="plain" ItemsSource="{Binding RemoteFiles}" Padding="6,4" />
+        </DockPanel>
+      </Border>
+    </Grid>
+  </DockPanel>
+</UserControl>

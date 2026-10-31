@@ -2,11 +2,16 @@ using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Styling;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using ServerDesk.App.Services;
 using ServerDesk.App.ViewModels;
 using ServerDesk.App.Views;
+using ServerDesk.Core;
+using ServerDesk.Core.Inventory;
 using ServerDesk.Infrastructure;
+using ServerDesk.Infrastructure.Inventory;
 
 namespace ServerDesk.App;
 
@@ -25,10 +30,13 @@ public sealed partial class App : Application
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            desktop.MainWindow = new MainWindow
-            {
-                DataContext = _services.GetRequiredService<MainWindowViewModel>(),
-            };
+            // Schema first: the inventory loads right after the window opens.
+            _services.GetRequiredService<SqliteDatabase>().MigrateAsync().GetAwaiter().GetResult();
+
+            var shell = _services.GetRequiredService<ShellViewModel>();
+            shell.IsDark = ActualThemeVariant == ThemeVariant.Dark;
+            desktop.MainWindow = new MainWindow { DataContext = shell };
+            desktop.MainWindow.Opened += async (_, _) => await shell.InitializeAsync();
             desktop.Exit += (_, _) =>
             {
                 Log.Exiting(logger);
@@ -42,8 +50,13 @@ public sealed partial class App : Application
     private static ServiceProvider BuildServices()
     {
         var services = new ServiceCollection();
-        services.AddServerDeskInfrastructure(ServiceCollectionExtensions.ResolvePlatformPaths());
-        services.AddSingleton<MainWindowViewModel>();
+        var paths = ServiceCollectionExtensions.ResolvePlatformPaths();
+        services.AddServerDeskInfrastructure(paths);
+        services.AddSingleton(_ => new SqliteDatabase(paths.Database));
+        services.AddSingleton<IInventoryRepository, SqliteInventoryRepository>();
+        services.AddSingleton<InventoryStore>();
+        services.AddSingleton<VaultService>();
+        services.AddSingleton<ShellViewModel>();
         return services.BuildServiceProvider(new ServiceProviderOptions
         {
             ValidateOnBuild = true,

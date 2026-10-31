@@ -483,3 +483,6 @@ $RECYCLE.BIN/
 
 # macOS
 .DS_Store
+
+# Claude Design handoff bundles (reference only, kept out of the repo)
+design/

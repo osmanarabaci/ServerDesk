@@ -1,0 +1,78 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ServerDesk.App.ViewModels"
+             x:Class="ServerDesk.App.Views.LockView"
+             x:DataType="vm:LockViewModel">
+  <UserControl.Styles>
+    <!-- Pill password field: borderless inner TextBox -->
+    <Style Selector="TextBox.pill">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="PasswordChar" Value="•" />
+    </Style>
+    <Style Selector="TextBox.pill:pointerover /template/ Border#PART_BorderElement, TextBox.pill:focus /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="Border.pillbox">
+      <Setter Property="Width" Value="280" />
+      <Setter Property="Height" Value="32" />
+      <Setter Property="CornerRadius" Value="16" />
+      <Setter Property="Padding" Value="12,0,4,0" />
+      <Setter Property="Background" Value="{DynamicResource FieldBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource CtlBorderBrush}" />
+      <Setter Property="BorderThickness" Value="0.5" />
+    </Style>
+    <Style Selector="Border.pillbox.error">
+      <Setter Property="BoxShadow" Value="0 0 0 3 #59FF3B30" />
+    </Style>
+  </UserControl.Styles>
+
+  <Panel Background="{DynamicResource WinBrush}">
+    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+      <Border Width="76" Height="76" CornerRadius="18" Background="#1C1D21" BoxShadow="0 8 24 0 #40000000" HorizontalAlignment="Center">
+        <TextBlock Classes="icon" Text="dns" FontSize="40" Foreground="{StaticResource TerminalPromptBrush}" />
+      </Border>
+      <TextBlock Text="ServerDesk" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,18,0,0" />
+      <TextBlock Text="{Binding Prompt}" FontSize="12.5" Classes="secondary" HorizontalAlignment="Center" Margin="0,4,0,0" />
+
+      <Border Classes="pillbox" Classes.error="{Binding HasError}" Margin="0,20,0,0">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBox x:Name="PasswordBox" Classes="pill" Text="{Binding Password}" PlaceholderText="Ana parola" />
+          <Button Grid.Column="1" Width="24" Height="24" CornerRadius="12" Padding="0"
+                  Background="{DynamicResource AccentBrush}" Foreground="White"
+                  Command="{Binding SubmitCommand}" IsVisible="{Binding !IsCreating}" ToolTip.Tip="Kilidi aç">
+            <TextBlock Classes="icon" Text="arrow_forward" Foreground="White" />
+          </Button>
+        </Grid>
+      </Border>
+
+      <Border Classes="pillbox" Classes.error="{Binding HasError}" Margin="0,10,0,0" IsVisible="{Binding IsCreating}">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBox Classes="pill" Text="{Binding ConfirmPassword}" PlaceholderText="Parolayı tekrarla" />
+          <Button Grid.Column="1" Width="24" Height="24" CornerRadius="12" Padding="0"
+                  Background="{DynamicResource AccentBrush}" Foreground="White"
+                  Command="{Binding SubmitCommand}" ToolTip.Tip="Kasayı oluştur">
+            <TextBlock Classes="icon" Text="arrow_forward" Foreground="White" />
+          </Button>
+        </Grid>
+      </Border>
+
+      <Panel Height="20" Margin="0,8,0,0">
+        <TextBlock Text="{Binding Error}" FontSize="12" Foreground="{StaticResource DangerBrush}" HorizontalAlignment="Center" />
+        <TextBlock Text="Anahtar türetiliyor…" FontSize="12" Classes="secondary" HorizontalAlignment="Center" IsVisible="{Binding IsBusy}" />
+      </Panel>
+
+      <StackPanel Margin="0,10,0,0" Spacing="4" HorizontalAlignment="Center">
+        <TextBlock Classes="mono tertiary" Text="{Binding VaultPathText}" FontSize="11.5" HorizontalAlignment="Center" />
+        <TextBlock Text="Argon2id · AES-256-GCM · Windows ve macOS arasında taşınabilir" FontSize="11.5" Classes="tertiary" HorizontalAlignment="Center" />
+        <TextBlock Text="Ana parola unutulursa kasa açılamaz; kurtarma yolu yoktur." FontSize="11.5" Classes="secondary"
+                   HorizontalAlignment="Center" Margin="0,8,0,0" IsVisible="{Binding IsCreating}" />
+      </StackPanel>
+    </StackPanel>
+  </Panel>
+</UserControl>

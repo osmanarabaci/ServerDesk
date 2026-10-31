@@ -1,0 +1,60 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ServerDesk.App.ViewModels"
+             x:Class="ServerDesk.App.Views.ContainersView"
+             x:DataType="vm:ContainersViewModel">
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Padding="16,10" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.5">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Right" Text="{Binding Rows.Count, StringFormat='{}{0} kayıt'}" FontSize="12" Classes="secondary" VerticalAlignment="Center" />
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <ListBox Classes="seg" ItemsSource="{Binding Modes}" SelectedItem="{Binding Mode}">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:SegmentOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsKubernetes}">
+            <TextBlock Text="Context" FontSize="12" Classes="secondary" VerticalAlignment="Center" />
+            <ComboBox Classes="field" Width="130" ItemsSource="{Binding Contexts}" SelectedIndex="0" />
+            <TextBlock Text="Namespace" FontSize="12" Classes="secondary" VerticalAlignment="Center" />
+            <ComboBox Classes="field" Width="130" ItemsSource="{Binding Namespaces}" SelectedIndex="0" />
+          </StackPanel>
+          <Border Classes="badge" Padding="6,2" Background="#22FF3B30">
+            <TextBlock Text="Production" Foreground="#FF3B30" />
+          </Border>
+          <Border Classes="preview"><TextBlock Text="{Binding PreviewNote}" /></Border>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <Border DockPanel.Dock="Top" Padding="24,6" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.5">
+      <!-- design: minmax(200px,2fr) 150px minmax(80px,1fr) minmax(90px,1.2fr) 90px minmax(90px,1fr) -->
+      <Grid ColumnDefinitions="2*,150,*,1.2*,90,*" ColumnSpacing="10">
+        <Grid.Styles>
+          <Style Selector="TextBlock"><Setter Property="FontSize" Value="11" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Foreground" Value="{DynamicResource Label2Brush}" /></Style>
+        </Grid.Styles>
+        <TextBlock Text="{Binding Headers[0]}" /><TextBlock Grid.Column="1" Text="{Binding Headers[1]}" />
+        <TextBlock Grid.Column="2" Text="{Binding Headers[2]}" /><TextBlock Grid.Column="3" Text="{Binding Headers[3]}" />
+        <TextBlock Grid.Column="4" Text="{Binding Headers[4]}" /><TextBlock Grid.Column="5" Text="{Binding Headers[5]}" />
+      </Grid>
+    </Border>
+
+    <ListBox Classes="plain" ItemsSource="{Binding Rows}" DoubleTapped="OnRowDoubleTapped">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:ContainerRow">
+          <Grid ColumnDefinitions="2*,150,*,1.2*,90,*" ColumnSpacing="10" Height="27">
+            <TextBlock Classes="mono" Text="{Binding Name}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+              <Ellipse Width="7" Height="7" Fill="{Binding StatusColor}" />
+              <TextBlock Text="{Binding Status}" FontSize="12" VerticalAlignment="Center" />
+            </StackPanel>
+            <TextBlock Grid.Column="2" Text="{Binding Column3}" FontSize="12" Classes="secondary" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <TextBlock Grid.Column="3" Text="{Binding Column4}" FontSize="12" Classes="secondary" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <TextBlock Grid.Column="4" Text="{Binding Column5}" FontSize="12" Classes="secondary" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="5" Classes="mono secondary" Text="{Binding Column6}" FontSize="12" VerticalAlignment="Center" />
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+  </DockPanel>
+</UserControl>

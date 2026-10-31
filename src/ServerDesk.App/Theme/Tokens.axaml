@@ -1,0 +1,70 @@
+<!-- Design tokens from design/serverdesk-design/project/ServerDesk.dc.html (:root / [data-theme="dark"]). -->
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Light">
+      <SolidColorBrush x:Key="WinBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="SidebarBrush" Color="#ECECEE" />
+      <SolidColorBrush x:Key="ToolbarBrush" Color="#F6F6F7" />
+      <SolidColorBrush x:Key="LabelBrush" Color="#1D1D1F" />
+      <SolidColorBrush x:Key="Label2Brush" Color="#8F000000" />
+      <SolidColorBrush x:Key="Label3Brush" Color="#57000000" />
+      <SolidColorBrush x:Key="SepBrush" Color="#1A000000" />
+      <SolidColorBrush x:Key="CtlBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="CtlBorderBrush" Color="#29000000" />
+      <SolidColorBrush x:Key="SelBrush" Color="#13000000" />
+      <SolidColorBrush x:Key="HoverBrush" Color="#0B000000" />
+      <SolidColorBrush x:Key="AccentBrush" Color="#007AFF" />
+      <SolidColorBrush x:Key="AccentSoftBrush" Color="#1F007AFF" />
+      <SolidColorBrush x:Key="SegBrush" Color="#11000000" />
+      <SolidColorBrush x:Key="SegSelBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="CardBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="FieldBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Row2Brush" Color="#07000000" />
+      <SolidColorBrush x:Key="SheetBrush" Color="#F4F4F6" />
+      <SolidColorBrush x:Key="TrackBrush" Color="#14000000" />
+      <SolidColorBrush x:Key="ScrimBrush" Color="#2E000000" />
+      <Color x:Key="SystemAccentColor">#007AFF</Color>
+    </ResourceDictionary>
+    <ResourceDictionary x:Key="Dark">
+      <SolidColorBrush x:Key="WinBrush" Color="#1F1F21" />
+      <SolidColorBrush x:Key="SidebarBrush" Color="#29292C" />
+      <SolidColorBrush x:Key="ToolbarBrush" Color="#2A2A2D" />
+      <SolidColorBrush x:Key="LabelBrush" Color="#E6FFFFFF" />
+      <SolidColorBrush x:Key="Label2Brush" Color="#8FFFFFFF" />
+      <SolidColorBrush x:Key="Label3Brush" Color="#52FFFFFF" />
+      <SolidColorBrush x:Key="SepBrush" Color="#1AFFFFFF" />
+      <SolidColorBrush x:Key="CtlBrush" Color="#1CFFFFFF" />
+      <SolidColorBrush x:Key="CtlBorderBrush" Color="#0FFFFFFF" />
+      <SolidColorBrush x:Key="SelBrush" Color="#1AFFFFFF" />
+      <SolidColorBrush x:Key="HoverBrush" Color="#0EFFFFFF" />
+      <SolidColorBrush x:Key="AccentBrush" Color="#0A84FF" />
+      <SolidColorBrush x:Key="AccentSoftBrush" Color="#380A84FF" />
+      <SolidColorBrush x:Key="SegBrush" Color="#14FFFFFF" />
+      <SolidColorBrush x:Key="SegSelBrush" Color="#38FFFFFF" />
+      <SolidColorBrush x:Key="CardBrush" Color="#28282B" />
+      <SolidColorBrush x:Key="FieldBrush" Color="#12FFFFFF" />
+      <SolidColorBrush x:Key="Row2Brush" Color="#08FFFFFF" />
+      <SolidColorBrush x:Key="SheetBrush" Color="#2C2C2F" />
+      <SolidColorBrush x:Key="TrackBrush" Color="#1AFFFFFF" />
+      <SolidColorBrush x:Key="ScrimBrush" Color="#47000000" />
+      <Color x:Key="SystemAccentColor">#0A84FF</Color>
+    </ResourceDictionary>
+  </ResourceDictionary.ThemeDictionaries>
+
+  <!-- Same in both themes -->
+  <SolidColorBrush x:Key="StarBrush" Color="#FF9F0A" />
+  <SolidColorBrush x:Key="DangerBrush" Color="#FF3B30" />
+  <SolidColorBrush x:Key="OnlineBrush" Color="#34C759" />
+  <SolidColorBrush x:Key="UnknownBrush" Color="#8E8E93" />
+  <SolidColorBrush x:Key="ProductionBannerBrush" Color="#D70015" />
+  <SolidColorBrush x:Key="TerminalBrush" Color="#1B1C1F" />
+  <SolidColorBrush x:Key="TerminalTextBrush" Color="#E6E6E6" />
+  <SolidColorBrush x:Key="TerminalDimBrush" Color="#8B8F98" />
+  <SolidColorBrush x:Key="TerminalPromptBrush" Color="#5FD38D" />
+
+  <FontFamily x:Key="IconFont">avares://ServerDesk/Assets/Fonts#Material Symbols Rounded 20pt</FontFamily>
+  <FontFamily x:Key="IconFontFilled">avares://ServerDesk/Assets/Fonts#Material Symbols Rounded Filled 20pt</FontFamily>
+  <!-- 'SF Mono','JetBrains Mono',Menlo,monospace in the design; Cascadia Mono / Consolas on Windows. -->
+  <FontFamily x:Key="MonoFont">SF Mono, Menlo, Cascadia Mono, Consolas, monospace</FontFamily>
+</ResourceDictionary>

@@ -17,3 +17,7 @@ csharp_style_namespace_declarations = file_scoped:warning
 # Test method names use Method_Scenario_Expectation.
 [tests/**.cs]
 dotnet_diagnostic.CA1707.severity = none
+
+# View models expose instance properties for data binding, even when they return constants.
+[src/ServerDesk.App/ViewModels/**.cs]
+dotnet_diagnostic.CA1822.severity = none
