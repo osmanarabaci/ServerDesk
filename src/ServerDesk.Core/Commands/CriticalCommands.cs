@@ -51,11 +51,24 @@ public static partial class CriticalCommands
         foreach (var segment in Segments(commandLine))
         {
             foreach (var (rule, pattern) in BuiltIn)
-                if (pattern.IsMatch(segment)) return new CriticalMatch(rule.Name, segment);
+                if (Matches(pattern, segment)) return new CriticalMatch(rule.Name, segment);
             foreach (var glob in globs)
-                if (GlobMatches(glob, segment)) return new CriticalMatch($"Kullanıcı kuralı: {glob}", segment);
+                if (Matches(GlobRegex(glob), segment)) return new CriticalMatch($"Kullanıcı kuralı: {glob}", segment);
         }
         return null;
+    }
+
+    /// <summary>A match that runs out of time counts as critical: the user confirms instead of the check failing.</summary>
+    private static bool Matches(Regex pattern, string segment)
+    {
+        try
+        {
+            return pattern.IsMatch(segment);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return true;
+        }
     }
 
     /// <summary>A user pattern is usable when it is not blank and not just wildcards.</summary>
@@ -116,7 +129,7 @@ public static partial class CriticalCommands
         }
     }
 
-    private static bool GlobMatches(string glob, string segment)
+    private static Regex GlobRegex(string glob)
     {
         // Prefix match: '*' is anything, a run of spaces is any whitespace, the rest is literal.
         var pattern = new StringBuilder("^");
@@ -132,7 +145,8 @@ public static partial class CriticalCommands
             lastWasSpace = false;
             pattern.Append(c == '*' ? ".*" : Regex.Escape(c.ToString()));
         }
-        return Regex.IsMatch(segment, pattern.ToString(), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+        // Non-backtracking: a pattern like "a*a*a*b" cannot blow up on a long line.
+        return new Regex(pattern.ToString(), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, MatchTimeout);
     }
 
     /// <summary>
@@ -140,7 +154,10 @@ public static partial class CriticalCommands
     /// <c>restart</c> does not match <c>restart-x</c>.
     /// </summary>
     private static Regex Rx(string pattern) =>
-        new(pattern.Replace(@"\b", @"(?![\w.-])", StringComparison.Ordinal), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled, TimeSpan.FromMilliseconds(100));
+        new(pattern.Replace(@"\b", @"(?![\w.-])", StringComparison.Ordinal), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled, MatchTimeout);
+
+    /// <summary>A safety net only; a slow machine's first match must not hit it.</summary>
+    private static TimeSpan MatchTimeout => TimeSpan.FromSeconds(1);
 
     [GeneratedRegex(@"\|\||&&|[;|&\n\r`]|\$\(")]
     private static partial Regex Separator();

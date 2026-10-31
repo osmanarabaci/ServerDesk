@@ -6,7 +6,19 @@ $ErrorActionPreference = 'Stop'
 $root = Resolve-Path "$PSScriptRoot/../.."
 $install = Join-Path $root 'artifacts/vcpkg_installed'
 
-& "$env:VCPKG_INSTALLATION_ROOT/vcpkg.exe" install --triplet x64-windows --x-manifest-root="$PSScriptRoot" --x-install-root="$install"
+# vcpkg itself at the baseline commit: the runner image's copy can be older than the pin.
+$baseline = (Get-Content "$PSScriptRoot/vcpkg.json" -Raw | ConvertFrom-Json).'builtin-baseline'
+$vcpkg = Join-Path $root 'artifacts/vcpkg'
+if (-not (Test-Path "$vcpkg/.git")) {
+  git clone --filter=blob:none --no-checkout https://github.com/microsoft/vcpkg.git $vcpkg
+  if ($LASTEXITCODE) { throw "vcpkg clone failed ($LASTEXITCODE)" }
+}
+git -C $vcpkg -c advice.detachedHead=false checkout --force $baseline
+if ($LASTEXITCODE) { throw "vcpkg checkout of $baseline failed ($LASTEXITCODE)" }
+& "$vcpkg/bootstrap-vcpkg.bat" -disableMetrics
+if ($LASTEXITCODE) { throw "vcpkg bootstrap failed ($LASTEXITCODE)" }
+
+& "$vcpkg/vcpkg.exe" install --triplet x64-windows --x-manifest-root="$PSScriptRoot" --x-install-root="$install"
 if ($LASTEXITCODE) { throw "vcpkg install failed ($LASTEXITCODE)" }
 $prefix = Join-Path $install 'x64-windows'
 

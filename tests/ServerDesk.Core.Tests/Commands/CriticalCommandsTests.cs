@@ -76,6 +76,14 @@ public sealed class CriticalCommandsTests
     public void Check_UserPatterns_AreCaseInsensitivePrefixGlobs(string pattern, string line, bool expected) =>
         Assert.Equal(expected, CriticalCommands.Check(line, [pattern]) is not null);
 
+    [Fact]
+    public void Check_NestedWildcards_DoNotBacktrack()
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Null(CriticalCommands.Check(new string('a', 20_000), ["a*a*a*a*a*a*a*b"]));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), $"took {watch.Elapsed}");
+    }
+
     [Theory]
     [InlineData("*", false)]
     [InlineData("  ", false)]
