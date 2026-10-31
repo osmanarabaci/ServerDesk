@@ -560,6 +560,76 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
         if (_update is null) ShowToast($"ServerDesk güncel ({AppVersion})");
     }
 
+    // --- Import / export -------------------------------------------------------------------------
+
+    /// <summary>Set by the window: asks for a text file to open and returns its name and text, or null.</summary>
+    public Func<string, Task<(string Name, string Text)?>> OpenTextFile { get; set; } = _ => Task.FromResult<(string, string)?>(null);
+
+    /// <summary>Set by the window: asks where to save the text (suggested file name) and returns the chosen name, or null.</summary>
+    public Func<string, string, Task<string?>> SaveTextFile { get; set; } = (_, _) => Task.FromResult<string?>(null);
+
+    /// <summary>~/.ssh/config of this user; a file picker when there is none.</summary>
+    [RelayCommand]
+    private async Task ImportSshConfigAsync()
+    {
+        var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".ssh", "config");
+        (string Name, string Text)? file = File.Exists(path) ? (path, await File.ReadAllTextAsync(path)) : await OpenTextFile("SSH yapılandırma dosyasını seçin");
+        if (file is not { } f) return;
+        await PreviewImportAsync("SSH config'ten içe aktar", f.Name, SshConfigParser.Parse(f.Text), sourceGroups: false);
+    }
+
+    [RelayCommand]
+    private async Task ImportCsvAsync()
+    {
+        if (await OpenTextFile("Sunucu listesi (CSV) seçin") is not { } file) return;
+        await PreviewImportAsync("CSV'den içe aktar", file.Name, ServerCsv.Parse(file.Text), sourceGroups: true);
+    }
+
+    [RelayCommand]
+    private async Task ExportCsvAsync()
+    {
+        var servers = _store.Snapshot.Servers.OrderBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        var tags = _store.Snapshot.Tags.ToDictionary(t => t.Id, t => t.Name);
+        IReadOnlyList<string> GroupPath(Guid? id) => _store.Search.GroupPath(id).Split(" › ", StringSplitOptions.RemoveEmptyEntries);
+        // The BOM lets spreadsheets read Turkish characters as UTF-8.
+        var text = "\uFEFF" + ServerCsv.Write(servers, GroupPath, id => tags.GetValueOrDefault(id));
+        if (await SaveTextFile($"serverdesk-sunucular-{DateTime.Now:yyyy-MM-dd}.csv", text) is { } name)
+            ShowToast($"{servers.Count} sunucu dışa aktarıldı: {Path.GetFileName(name)}");
+    }
+
+    [RelayCommand]
+    private async Task SaveCsvTemplateAsync()
+    {
+        if (await SaveTextFile("serverdesk-ornek.csv", "\uFEFF" + ServerCsv.Template) is { } name)
+            ShowToast($"Örnek CSV kaydedildi: {Path.GetFileName(name)}");
+    }
+
+    /// <summary>Shows the preview; imports what the user confirms.</summary>
+    public async Task PreviewImportAsync(string title, string source, ImportResult result, bool sourceGroups)
+    {
+        var rows = result.Candidates.Select(c => new ImportRow(c,
+            _store.Snapshot.Servers.Any(s => string.Equals(s.Name, c.Name, StringComparison.OrdinalIgnoreCase)),
+            c.GroupPath.Count > 0 ? string.Join(" › ", c.GroupPath) : "Grupsuz",
+            c.User is { Length: > 0 } user
+                ? ProfileFor(user) is { } profile ? $"Profil: {_vault.DisplayName(profile)}" : $"{user}: bağlanırken sorulur"
+                : null)).ToList();
+        IReadOnlyList<ImportGroupChoice> groups =
+        [
+            new(null, sourceGroups ? "Dosyadaki gruplar" : "Grupsuz", FromSource: true),
+            .. GroupChoices().Where(g => g.Id is not null).Select(g => new ImportGroupChoice(g.Id, g.Label, FromSource: false)),
+        ];
+        await PromptAsync(new ImportViewModel(title, source, result, rows, groups, async (chosen, update, group) =>
+        {
+            var (added, updated, skipped) = await _store.ImportAsync(chosen, update, group, ProfileFor);
+            var summary = $"{added} sunucu eklendi" + (updated > 0 ? $", {updated} güncellendi" : "") + (skipped > 0 ? $", {skipped} atlandı" : "");
+            ShowToast(summary);
+            return summary;
+        }));
+    }
+
+    /// <summary>The vault profile with this user name (ordinal), for ~/.ssh/config imports.</summary>
+    private Guid? ProfileFor(string user) => _vault.Credentials.FirstOrDefault(c => string.Equals(c.Username, user, StringComparison.Ordinal))?.Id;
+
     // --- Keyboard ------------------------------------------------------------------------------
 
     /// <summary>⌘/: the shortcut list.</summary>

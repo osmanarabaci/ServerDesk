@@ -171,6 +171,65 @@ public sealed class InventoryStore
         await ReloadAsync().ConfigureAwait(true);
     }
 
+    /// <summary>The group at the path, creating the missing ones (names match ignoring case); null for an empty path.</summary>
+    public async Task<Guid?> EnsureGroupPathAsync(IReadOnlyList<string> path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        Guid? parent = null;
+        foreach (var name in path.Select(n => n.Trim()).Where(n => n.Length > 0))
+        {
+            var existing = Snapshot.Groups.FirstOrDefault(g => g.ParentId == parent && string.Equals(g.Name, name, StringComparison.OrdinalIgnoreCase));
+            parent = existing?.Id ?? (await CreateGroupAsync(parent, name).ConfigureAwait(true)).Id;
+        }
+        return parent;
+    }
+
+    /// <summary>
+    /// Adds the candidates; a server with the same name (ignoring case) is updated when
+    /// <paramref name="updateExisting"/> is set and skipped otherwise. An update keeps the server's
+    /// id, favorite and the vault profile of an endpoint with the same protocol.
+    /// </summary>
+    /// <param name="groupId">Puts every server into this group; null uses the group path of each candidate.</param>
+    /// <param name="profileFor">The vault profile for a user name from ~/.ssh/config, or null.</param>
+    /// <returns>Added, updated and skipped counts.</returns>
+    public async Task<(int Added, int Updated, int Skipped)> ImportAsync(IReadOnlyList<ImportCandidate> candidates, bool updateExisting,
+        Guid? groupId, Func<string, Guid?> profileFor)
+    {
+        ArgumentNullException.ThrowIfNull(candidates);
+        ArgumentNullException.ThrowIfNull(profileFor);
+        var (added, updated, skipped) = (0, 0, 0);
+        var now = DateTimeOffset.Now;
+        foreach (var candidate in candidates)
+        {
+            var existing = Snapshot.Servers.FirstOrDefault(s => string.Equals(s.Name, candidate.Name, StringComparison.OrdinalIgnoreCase));
+            if (existing is not null && !updateExisting)
+            {
+                skipped++;
+                continue;
+            }
+            var group = groupId ?? await EnsureGroupPathAsync(candidate.GroupPath).ConfigureAwait(true);
+            var tags = await EnsureTagsAsync(candidate.Tags).ConfigureAwait(true);
+            var profile = candidate.User is { Length: > 0 } user ? profileFor(user) : null;
+            var endpoints = candidate.Endpoints.Select(e =>
+            {
+                var old = existing?.Endpoints.FirstOrDefault(x => x.Protocol == e.Protocol);
+                var credential = e.Protocol == EndpointProtocol.Ssh && profile is not null ? profile : old?.CredentialId;
+                return new ServerEndpoint(old?.Id ?? Guid.NewGuid(), e.Protocol, e.Port, credential, old?.Options);
+            }).ToList();
+            if (existing is not null)
+                endpoints.AddRange(existing.Endpoints.Where(x => candidate.Endpoints.All(e => e.Protocol != x.Protocol)));
+
+            var server = new Server(existing?.Id ?? Guid.NewGuid(), existing?.Name ?? candidate.Name, candidate.Host, candidate.Environment,
+                candidate.Os, group ?? existing?.GroupId, existing?.IsFavorite ?? false, candidate.Notes ?? existing?.Notes,
+                existing is null ? tags : [.. existing.TagIds.Union(tags)], endpoints, existing?.CreatedAt ?? now, now);
+            await _repository.SaveServerAsync(server).ConfigureAwait(true);
+            if (existing is null) added++;
+            else updated++;
+        }
+        await ReloadAsync().ConfigureAwait(true);
+        return (added, updated, skipped);
+    }
+
     /// <summary>The group and all groups below it.</summary>
     public IReadOnlySet<Guid> GroupSubtree(Guid id)
     {

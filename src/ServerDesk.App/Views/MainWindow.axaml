@@ -256,6 +256,7 @@
           <DataTemplate DataType="vm:ConflictPromptViewModel"><views:ConflictPromptSheet /></DataTemplate>
           <DataTemplate DataType="vm:ShortcutsViewModel"><views:ShortcutsSheet /></DataTemplate>
           <DataTemplate DataType="vm:SettingsViewModel"><views:SettingsSheet /></DataTemplate>
+          <DataTemplate DataType="vm:ImportViewModel"><views:ImportSheet /></DataTemplate>
         </ContentControl.DataTemplates>
       </ContentControl>
     </Grid>

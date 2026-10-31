@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
 using ServerDesk.App.ViewModels;
 using Page = ServerDesk.App.ViewModels.Page;
@@ -21,7 +22,10 @@ public sealed partial class MainWindow : Window
         DragDrop.AddDropHandler(GroupList, OnGroupDrop);
         DataContextChanged += (_, _) =>
         {
-            if (Shell is { } shell) shell.KeyFilePicker = PickKeyFileAsync;
+            if (Shell is not { } shell) return;
+            shell.KeyFilePicker = PickKeyFileAsync;
+            shell.OpenTextFile = OpenTextFileAsync;
+            shell.SaveTextFile = SaveTextFileAsync;
         };
     }
 
@@ -41,6 +45,37 @@ public sealed partial class MainWindow : Window
             throw new IOException("Dosya bir SSH anahtarı için fazla büyük.");
         using var reader = new StreamReader(stream);
         return await reader.ReadToEndAsync();
+    }
+
+    /// <summary>Reads a text file the user picks (CSV or ~/.ssh/config elsewhere); null when cancelled or too large.</summary>
+    private async Task<(string Name, string Text)?> OpenTextFileAsync(string title)
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions { Title = title, AllowMultiple = false });
+        if (files.Count == 0) return null;
+        await using var stream = await files[0].OpenReadAsync();
+        if (stream.Length > 16 * 1024 * 1024)
+        {
+            Shell?.ShowToast("Dosya çok büyük (en fazla 16 MB).");
+            return null;
+        }
+        using var reader = new StreamReader(stream);
+        return (files[0].TryGetLocalPath() ?? files[0].Name, await reader.ReadToEndAsync());
+    }
+
+    private async Task<string?> SaveTextFileAsync(string suggestedName, string text)
+    {
+        var file = await StorageProvider.SaveFilePickerAsync(new Avalonia.Platform.Storage.FilePickerSaveOptions
+        {
+            Title = "Kaydet",
+            SuggestedFileName = suggestedName,
+            DefaultExtension = Path.GetExtension(suggestedName).TrimStart('.'),
+        });
+        if (file is null) return null;
+        await using var stream = await file.OpenWriteAsync();
+        stream.SetLength(0);
+        await using var writer = new StreamWriter(stream, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        await writer.WriteAsync(text);
+        return file.Name;
     }
 
     private ShellViewModel? Shell => DataContext as ShellViewModel;
