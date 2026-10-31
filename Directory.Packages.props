@@ -17,6 +17,9 @@
     <PackageVersion Include="SSH.NET" Version="2026.0.0" />
     <PackageVersion Include="Devolutions.IronRdp" Version="2026.10.29" />
   </ItemGroup>
+  <ItemGroup Label="Security">
+    <PackageVersion Include="NSec.Cryptography" Version="26.4.0" />
+  </ItemGroup>
   <ItemGroup Label="Hosting and logging">
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.14" />
     <PackageVersion Include="Microsoft.Extensions.Logging" Version="10.0.14" />
