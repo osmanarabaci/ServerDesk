@@ -1,0 +1,44 @@
+# Builds FreeRDP (vcpkg, pinned in vcpkg.json) and the ServerDesk RDP shim with MSVC, then collects
+# the DLLs and their licenses into one folder for the Windows package. Runs in CI (windows-latest).
+#   pwsh build/windows/build-freerdp.ps1 -Out freerdp-win-x64
+param([Parameter(Mandatory)] [string] $Out)
+$ErrorActionPreference = 'Stop'
+$root = Resolve-Path "$PSScriptRoot/../.."
+$install = Join-Path $root 'artifacts/vcpkg_installed'
+
+& "$env:VCPKG_INSTALLATION_ROOT/vcpkg.exe" install --triplet x64-windows --x-manifest-root="$PSScriptRoot" --x-install-root="$install"
+if ($LASTEXITCODE) { throw "vcpkg install failed ($LASTEXITCODE)" }
+$prefix = Join-Path $install 'x64-windows'
+
+function Find-One($dir, $pattern) {
+  $hit = Get-ChildItem -Path $dir -Recurse -Filter $pattern | Select-Object -First 1
+  if (-not $hit) { Get-ChildItem -Path $dir -Recurse | Select-Object -First 80 FullName | Out-Host; throw "$pattern not found under $dir" }
+  return $hit
+}
+$freerdpInclude = (Find-One "$prefix/include" 'freerdp.h').Directory.Parent.FullName   # …/include/freerdp3
+$winprInclude = (Find-One "$prefix/include" 'winpr.h').Directory.Parent.FullName        # …/include/winpr3
+$libs = @('freerdp3.lib', 'freerdp-client3.lib', 'winpr3.lib') | ForEach-Object { (Find-One "$prefix/lib" $_).FullName }
+
+$vs = & "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products * `
+  -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+$vcvars = Join-Path $vs 'VC/Auxiliary/Build/vcvars64.bat'
+New-Item -ItemType Directory -Force $Out | Out-Null
+$Out = Resolve-Path $Out
+$source = Join-Path $root 'src/ServerDesk.Infrastructure/Rdp/native/sdfreerdp.c'
+$compile = "cl /nologo /O2 /W3 /utf-8 /LD /DWIN32_LEAN_AND_MEAN /I`"$freerdpInclude`" /I`"$winprInclude`" `"$source`" " +
+  "/Fe:`"$Out/sdfreerdp.dll`" /Fo:`"$Out/`" /link " + (($libs | ForEach-Object { "`"$_`"" }) -join ' ')
+cmd /c "call `"$vcvars`" >nul && $compile"
+if ($LASTEXITCODE) { throw "shim compile failed ($LASTEXITCODE)" }
+Remove-Item "$Out/*.obj", "$Out/*.exp", "$Out/*.lib" -ErrorAction SilentlyContinue
+
+Copy-Item "$prefix/bin/*.dll" $Out
+New-Item -ItemType Directory -Force "$Out/licenses" | Out-Null
+Get-ChildItem "$prefix/share" -Directory | ForEach-Object {
+  $copyright = Join-Path $_.FullName 'copyright'
+  if (Test-Path $copyright) { Copy-Item $copyright "$Out/licenses/$($_.Name).txt" }
+}
+
+# Smoke test: the shim and every DLL it needs load from this folder alone.
+$env:PATH = "$Out;$env:SystemRoot\System32"
+[System.Runtime.InteropServices.NativeLibrary]::Load("$Out/sdfreerdp.dll") | Out-Null
+Write-Host "FreeRDP shim loads; $((Get-ChildItem $Out -Filter *.dll).Count) DLLs in $Out"

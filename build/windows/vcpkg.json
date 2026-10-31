@@ -1,0 +1,9 @@
+{
+  "$comment": "FreeRDP for the Windows build, pinned by the baseline (FreeRDP 3.32.2). Client only, without ffmpeg: no GPL components.",
+  "name": "serverdesk-freerdp",
+  "version-string": "1",
+  "builtin-baseline": "9a5dfef5d1a0438a7d24856a85bd60f309d355e9",
+  "dependencies": [
+    { "name": "freerdp", "default-features": false, "features": ["client"] }
+  ]
+}

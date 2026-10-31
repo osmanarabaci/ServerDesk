@@ -22,7 +22,7 @@ dotnet publish "$ROOT/src/ServerDesk.App" -c Release -r osx-arm64 --self-contain
 python3 -I "$ROOT/build/macos/bundle_freerdp.py" "$PUBLISH"
 
 set -- pack --packId ServerDesk --packVersion "$VERSION" --packDir "$PUBLISH" --mainExe ServerDesk \
-  --packTitle ServerDesk --packAuthors ServerDesk --bundleId com.serverdesk.app --channel osx-arm64 \
+  --packTitle ServerDesk --packAuthors ServerDesk --bundleId com.serverdesk.app --runtime osx-arm64 --channel osx-arm64 \
   --icon "$ROOT/build/icon/ServerDesk.icns" --outputDir "$OUT"
 if [ -n "${SIGN_APP_IDENTITY:-}" ]; then
   set -- "$@" --signAppIdentity "$SIGN_APP_IDENTITY" --signEntitlements "$ROOT/build/macos/entitlements.plist"

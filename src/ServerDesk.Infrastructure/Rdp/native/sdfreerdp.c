@@ -31,7 +31,13 @@
 #include <string.h>
 #include <sys/stat.h>
 
+#ifdef _WIN32
+#include <direct.h>
+#define SD_API __declspec(dllexport)
+#define strtok_r strtok_s
+#else
 #define SD_API __attribute__((visibility("default")))
+#endif
 #define SD_CHUNK_SIZE (512u * 1024u)
 
 static const char s_file_format_name[] = "FileGroupDescriptorW";
@@ -320,9 +326,66 @@ static void sd_download_fail(sd_context* s, const char* error)
 		s->on_files(s->user, NULL, error);
 }
 
+/* Paths are UTF-8; Windows needs the wide-character calls for anything outside the ANSI code page. */
+static int sd_mkdir(const char* path)
+{
+#ifdef _WIN32
+	WCHAR* wide = ConvertUtf8ToWCharAlloc(path, NULL);
+	if (!wide)
+		return -1;
+	const int rc = _wmkdir(wide);
+	free(wide);
+	return rc;
+#else
+	return mkdir(path, 0700);
+#endif
+}
+
+static FILE* sd_fopen_write(const char* path)
+{
+#ifdef _WIN32
+	WCHAR* wide = ConvertUtf8ToWCharAlloc(path, NULL);
+	if (!wide)
+		return NULL;
+	FILE* file = _wfopen(wide, L"wb");
+	free(wide);
+	return file;
+#else
+	return fopen(path, "wb");
+#endif
+}
+
+/* One remote path component that is safe on every platform: not empty, "." or "..", no '/', ':'
+ * or control characters, no characters Windows forbids, no trailing dot or space (Windows strips
+ * them) and not a Windows device name (CON, NUL, COM1, …), which would open a device. */
+static BOOL sd_component_ok(const char* part)
+{
+	static const char* const devices[] = { "CON", "PRN", "AUX", "NUL", "COM", "LPT" };
+	const size_t len = strlen(part);
+	if (len == 0 || strcmp(part, ".") == 0 || strcmp(part, "..") == 0)
+		return FALSE;
+	if (part[len - 1] == '.' || part[len - 1] == ' ')
+		return FALSE;
+	for (const char* c = part; *c; c++)
+		if ((unsigned char)*c < 0x20 || strchr("/:<>\"|?*", *c))
+			return FALSE;
+	for (size_t i = 0; i < ARRAYSIZE(devices); i++)
+	{
+		const size_t n = strlen(devices[i]);
+		if (_strnicmp(part, devices[i], n) != 0)
+			continue;
+		const char* rest = part + n;
+		if (i >= 4 && *rest >= '0' && *rest <= '9')
+			rest++; /* COM1–COM9, LPT1–LPT9 */
+		if (*rest == '\0' || *rest == '.')
+			return FALSE; /* "NUL" and "NUL.txt" both open the device */
+	}
+	return TRUE;
+}
+
 /* Builds root/<components> from a remote "dir\\file" name. Remote names are untrusted: empty,
- * "." and ".." components, absolute paths and '/' inside a component are rejected so the server
- * cannot write outside the download folder. */
+ * absolute paths and unsafe components (see sd_component_ok) are rejected so the server cannot
+ * write outside the download folder or open a device. */
 static BOOL sd_download_path(const sd_download* d, const FILEDESCRIPTORW* fd, char* out, size_t out_len)
 {
 	char* name = ConvertWCharNToUtf8Alloc(fd->cFileName, ARRAYSIZE(fd->cFileName), NULL);
@@ -334,7 +397,7 @@ static BOOL sd_download_path(const sd_download* d, const FILEDESCRIPTORW* fd, ch
 	char* save = NULL;
 	for (char* part = strtok_r(name, "\\", &save); ok && part; part = strtok_r(NULL, "\\", &save))
 	{
-		if (strcmp(part, ".") == 0 || strcmp(part, "..") == 0 || strchr(part, '/') || strchr(part, ':'))
+		if (!sd_component_ok(part))
 			ok = FALSE;
 		else
 			written += snprintf(out + written, out_len - (size_t)written, "/%s", part);
@@ -387,7 +450,7 @@ static UINT sd_download_next(sd_context* s)
 
 		if (sd_is_directory(fd))
 		{
-			if (mkdir(path, 0700) != 0 && errno != EEXIST)
+			if (sd_mkdir(path) != 0 && errno != EEXIST)
 			{
 				sd_download_fail(s, "Klasör oluşturulamadı");
 				return CHANNEL_RC_OK;
@@ -395,7 +458,7 @@ static UINT sd_download_next(sd_context* s)
 			continue;
 		}
 
-		d->out = fopen(path, "wb");
+		d->out = sd_fopen_write(path);
 		if (!d->out)
 		{
 			sd_download_fail(s, "Dosya oluşturulamadı");
@@ -455,7 +518,7 @@ static UINT sd_download_start(sd_context* s, const BYTE* data, UINT32 length)
 	}
 
 	snprintf(d->root, sizeof(d->root), "%s/clip-%u", s->download_dir, ++s->download_counter);
-	if (mkdir(d->root, 0700) != 0 && errno != EEXIST)
+	if (sd_mkdir(d->root) != 0 && errno != EEXIST)
 	{
 		sd_download_fail(s, "İndirme klasörü oluşturulamadı");
 		return CHANNEL_RC_OK;

@@ -45,6 +45,15 @@
     <EmbeddedResource Include="$(XtermDir)/addon-unicode11/lib/addon-unicode11.js" LogicalName="terminal/addon-unicode11.js" />
     <EmbeddedResource Include="$(XtermDir)/addon-webgl/lib/addon-webgl.js" LogicalName="terminal/addon-webgl.js" />
   </ItemGroup>
+  <!-- Referenced projects build without the publish RID, so the macOS RDP shim would ride along into
+       a win-x64 publish made on a Mac; Windows gets its own FreeRDP (build/windows/package.sh). -->
+  <Target Name="DropMacShimFromOtherPlatforms" AfterTargets="ComputeResolvedFilesToPublishList"
+          Condition="'$(RuntimeIdentifier)' != '' and !$(RuntimeIdentifier.StartsWith('osx'))">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Filename)%(Extension)' == 'libsdfreerdp.dylib'" />
+    </ItemGroup>
+  </Target>
+
   <Target Name="EnsureXtermAssets" BeforeTargets="PrepareForBuild">
     <Error Condition="!Exists('$(XtermDir)/xterm/lib/xterm.js')"
            Text="xterm.js assets missing. Run: npm ci --prefix src/ServerDesk.App/Terminal/web" />

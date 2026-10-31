@@ -28,20 +28,24 @@
     <EmbeddedResource Include="Inventory/Migrations/*.sql" LogicalName="ServerDesk.Migrations.%(Filename)%(Extension)" />
   </ItemGroup>
 
-  <!-- FreeRDP shim (Rdp/native/sdfreerdp.c): built against Homebrew FreeRDP on macOS for development;
-       release builds bundle a signed FreeRDP (F5). Without it, RDP reports it is unavailable. -->
-  <Target Name="SdFreeRdpPaths" Condition="$([MSBuild]::IsOSPlatform('OSX'))">
+  <!-- FreeRDP shim (Rdp/native/sdfreerdp.c), built against Homebrew FreeRDP on macOS for macOS output
+       only (not when publishing win-x64 from a Mac). Packages bundle FreeRDP: build/macos/bundle_freerdp.py,
+       and for Windows build/windows/build-freerdp.ps1 in CI. Without it, RDP reports it is unavailable. -->
+  <PropertyGroup>
+    <SdBuildMacShim Condition="$([MSBuild]::IsOSPlatform('OSX')) and ('$(RuntimeIdentifier)' == '' or $(RuntimeIdentifier.StartsWith('osx')))">true</SdBuildMacShim>
+  </PropertyGroup>
+  <Target Name="SdFreeRdpPaths" Condition="'$(SdBuildMacShim)' == 'true'">
     <PropertyGroup>
       <SdFreeRdpDir>$(IntermediateOutputPath)native</SdFreeRdpDir>
       <SdFreeRdpLib>$(SdFreeRdpDir)/libsdfreerdp.dylib</SdFreeRdpLib>
     </PropertyGroup>
   </Target>
-  <Target Name="BuildFreeRdpShim" DependsOnTargets="SdFreeRdpPaths" Condition="$([MSBuild]::IsOSPlatform('OSX'))"
+  <Target Name="BuildFreeRdpShim" DependsOnTargets="SdFreeRdpPaths" Condition="'$(SdBuildMacShim)' == 'true'"
           Inputs="Rdp/native/sdfreerdp.c;Rdp/native/build-macos.sh" Outputs="$(SdFreeRdpLib)">
     <Exec Command="sh Rdp/native/build-macos.sh &quot;$(SdFreeRdpDir)&quot;" />
   </Target>
   <Target Name="IncludeFreeRdpShim" BeforeTargets="AssignTargetPaths" DependsOnTargets="BuildFreeRdpShim"
-          Condition="$([MSBuild]::IsOSPlatform('OSX'))">
+          Condition="'$(SdBuildMacShim)' == 'true'">
     <ItemGroup>
       <None Include="$(SdFreeRdpLib)" Link="libsdfreerdp.dylib" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
