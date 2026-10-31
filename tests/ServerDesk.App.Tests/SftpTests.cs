@@ -231,7 +231,7 @@ public sealed class SftpTests
         app.Shell.OpenDetail(server.Id);
         var detail = Assert.IsType<ServerDetailViewModel>(app.Shell.CurrentContent);
 
-        var opening = detail.OpenEndpointCommand.ExecuteAsync(detail.Connections.Single(e => e.Endpoint is null));
+        var opening = detail.OpenEndpointCommand.ExecuteAsync(detail.Connections.Single(e => e.Page == Page.Sftp));
         Assert.Equal(Page.Sftp, app.Shell.CurrentPage);
         Assert.Equal(server.Id, app.Shell.Sftp.SelectedTarget?.Server.Id);
         Assert.IsType<CredentialPromptViewModel>(app.Shell.Prompt); // no profile: asks for a login

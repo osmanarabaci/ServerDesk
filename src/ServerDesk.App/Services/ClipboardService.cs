@@ -21,6 +21,13 @@ public sealed class ClipboardService
         _timer.Tick += async (_, _) => await ClearIfOwnedAsync();
     }
 
+    /// <summary>Copies text that is not secret (an address); it stays on the clipboard.</summary>
+    public async Task CopyTextAsync(string text)
+    {
+        if (_clipboard() is not { } clipboard) return;
+        await clipboard.SetTextAsync(text);
+    }
+
     public async Task CopySecretAsync(string text)
     {
         if (_clipboard() is not { } clipboard) return;

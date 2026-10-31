@@ -59,4 +59,12 @@ public static class OsText
         EndpointProtocol.MySql => "MySQL",
         _ => protocol.ToString(),
     };
+
+    /// <summary>Material Symbols name for the protocol.</summary>
+    public static string ProtocolIcon(EndpointProtocol protocol) => protocol switch
+    {
+        EndpointProtocol.Ssh => "terminal",
+        EndpointProtocol.Rdp => "desktop_windows",
+        _ => "database",
+    };
 }

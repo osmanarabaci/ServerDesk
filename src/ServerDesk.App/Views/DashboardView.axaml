@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:ServerDesk.App.ViewModels"
+             xmlns:v="using:ServerDesk.App.Views"
              x:Class="ServerDesk.App.Views.DashboardView"
              x:DataType="vm:DashboardViewModel">
   <ScrollViewer Padding="24,22,24,28">
@@ -44,7 +45,8 @@
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:AttentionItem">
                   <Button Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                          Command="{Binding $parent[UserControl].((vm:DashboardViewModel)DataContext).OpenAttentionCommand}" CommandParameter="{Binding}">
+                          Command="{Binding $parent[UserControl].((vm:DashboardViewModel)DataContext).OpenAttentionCommand}" CommandParameter="{Binding}"
+                          v:ServerMenu.ServerId="{Binding ServerId}">
                     <Border Classes="cardrow">
                       <Grid ColumnDefinitions="48,*,Auto" ColumnSpacing="10">
                         <Border Classes="badge" Background="{Binding Environment.Background}" Padding="0,1" VerticalAlignment="Center">
@@ -75,8 +77,29 @@
           <Border Classes="card">
             <StackPanel>
               <TextBlock Text="Son bağlantılar" FontWeight="SemiBold" Margin="16,12,16,8" />
-              <Border Classes="cardrow" Padding="16,12">
-                <TextBlock Text="Son bağlantılar listesi sonraki bir sürümde gelecek; açık oturumlar Terminal sayfasında." FontSize="12" Classes="secondary" TextWrapping="Wrap" />
+              <ItemsControl ItemsSource="{Binding Recent}" IsVisible="{Binding HasRecent}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:RecentItem">
+                    <Button Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                            Command="{Binding $parent[UserControl].((vm:DashboardViewModel)DataContext).OpenRecentCommand}" CommandParameter="{Binding}"
+                            v:ServerMenu.ServerId="{Binding ServerId}" ToolTip.Tip="Yeniden aç (sağ tık: diğer işlemler)">
+                      <Border Classes="cardrow">
+                        <Grid ColumnDefinitions="24,*,Auto" ColumnSpacing="8">
+                          <TextBlock Classes="icon secondary" Text="{Binding Icon}" FontSize="16" VerticalAlignment="Center" />
+                          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                            <Ellipse Width="7" Height="7" Fill="{Binding Environment.Color}" />
+                            <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding Kind}" FontSize="11.5" Classes="secondary" VerticalAlignment="Center" />
+                          </StackPanel>
+                          <TextBlock Grid.Column="2" Text="{Binding When}" FontSize="11" Classes="tertiary" VerticalAlignment="Center" />
+                        </Grid>
+                      </Border>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <Border Classes="cardrow" Padding="16,12" IsVisible="{Binding !HasRecent}">
+                <TextBlock Text="Açtığınız SSH, RDP, SFTP, veritabanı ve Docker bağlantıları burada listelenir; tıklayınca yeniden açılır." FontSize="12" Classes="secondary" TextWrapping="Wrap" />
               </Border>
             </StackPanel>
           </Border>

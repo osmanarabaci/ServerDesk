@@ -9,7 +9,8 @@ using ServerDesk.Core.Inventory;
 
 namespace ServerDesk.App.ViewModels;
 
-public sealed record EndpointRow(string Icon, string Label, string Detail, ServerEndpoint? Endpoint);
+/// <summary>A row of the Connections card; without an endpoint it opens SFTP or Docker over SSH (<see cref="Page"/>).</summary>
+public sealed record EndpointRow(string Icon, string Label, string Detail, ServerEndpoint? Endpoint, Page Page = Page.Terminal);
 
 /// <summary>Server detail page: header, connections, health, services and the record card.</summary>
 public sealed partial class ServerDetailViewModel : ObservableObject
@@ -90,7 +91,8 @@ public sealed partial class ServerDetailViewModel : ObservableObject
         EndpointProtocol.Rdp => new EndpointRow("desktop_windows", "Uzak Masaüstü (RDP)", $"Port {e.Port} · {Credential(e)}", e),
         var p => new EndpointRow("database", OsText.ProtocolName(p), $"Port {e.Port} · {Credential(e)}", e),
     }).Concat(Row.Server.Endpoints.Any(e => e.Protocol == EndpointProtocol.Ssh)
-        ? [new EndpointRow("folder_open", "SFTP", "SSH bağlantısı üzerinden", null)]
+        ? [new EndpointRow("folder_open", "SFTP", "SSH bağlantısı üzerinden", null, Page.Sftp),
+           new EndpointRow("deployed_code", "Docker", "Container'lar, SSH bağlantısı üzerinden", null, Page.Containers)]
         : []).ToList();
 
     public IReadOnlyList<InfoPair> Record => Row is null ? [] :
@@ -136,9 +138,25 @@ public sealed partial class ServerDetailViewModel : ObservableObject
     private async Task OpenEndpointAsync(EndpointRow? row)
     {
         if (Row is null || row is null) return;
-        if (row.Endpoint is null)
-            _navigator.OpenSftp(Row.Server.Id);
-        else
+        if (row.Endpoint is not null)
             await _navigator.ConnectAsync(Row.Server, row.Endpoint);
+        else if (row.Page == Page.Containers)
+            _navigator.OpenDocker(Row.Server.Id);
+        else
+            _navigator.OpenSftp(Row.Server.Id);
+    }
+
+    public bool HasSsh => Row?.Server.Endpoints.Any(e => e.Protocol == EndpointProtocol.Ssh) == true;
+
+    [RelayCommand]
+    private void RunCommand()
+    {
+        if (Row is not null) _navigator.OpenCommands(Row.Server.Id, run: true);
+    }
+
+    [RelayCommand]
+    private void ShowHistory()
+    {
+        if (Row is not null) _navigator.OpenCommands(Row.Server.Id, run: false);
     }
 }

@@ -26,7 +26,8 @@ internal sealed class ShellHarness : IAsyncDisposable
         Health = new HealthMonitor(new SqliteHealthRepository(Database), Store, Vault) { AutoScan = false };
         Window = new MainWindow { Width = 1280, Height = 800 };
         Clipboard = new ClipboardService(() => Window.Clipboard);
-        Shell = new ShellViewModel(Store, Vault, Clipboard, Commands, Health, new SqliteKubeContextRepository(Database));
+        Recent = new RecentConnectionsService(new SqliteRecentConnectionRepository(Database));
+        Shell = new ShellViewModel(Store, Vault, Clipboard, Commands, Health, new SqliteKubeContextRepository(Database), recent: Recent);
         Window.DataContext = Shell;
     }
 
@@ -37,6 +38,8 @@ internal sealed class ShellHarness : IAsyncDisposable
     public CommandStore Commands { get; }
 
     public HealthMonitor Health { get; }
+
+    public RecentConnectionsService Recent { get; }
 
     public VaultService Vault { get; }
 

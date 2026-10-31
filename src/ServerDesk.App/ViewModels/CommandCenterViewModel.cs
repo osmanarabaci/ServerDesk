@@ -123,6 +123,20 @@ public sealed partial class CommandCenterViewModel : ObservableObject
 
     public bool HasHistory => History.Count > 0;
 
+    /// <summary>History of one server only (opened from that server); null shows all.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasServerFilter), nameof(ServerFilterLabel))]
+    public partial Guid? ServerFilter { get; set; }
+
+    public bool HasServerFilter => ServerFilter is not null;
+
+    public string ServerFilterLabel => ServerFilter is { } id && _inventory.Find(id) is { } server ? $"Sunucu: {server.Name}" : "";
+
+    partial void OnServerFilterChanged(Guid? value) => Refresh();
+
+    [RelayCommand]
+    private void ClearServerFilter() => ServerFilter = null;
+
     public bool HasFavorites => Favorites.Count > 0;
 
     public bool HasTemplates => Templates.Count > 0;
@@ -140,7 +154,7 @@ public sealed partial class CommandCenterViewModel : ObservableObject
     {
         var servers = _inventory.Snapshot.Servers.ToDictionary(s => s.Id);
         History.Clear();
-        foreach (var entry in _commands.Library.History) History.Add(Row(entry, servers));
+        foreach (var entry in _commands.Library.History.Where(h => ServerFilter is null || h.ServerId == ServerFilter)) History.Add(Row(entry, servers));
 
         Favorites.Clear();
         foreach (var favorite in _commands.Favorites) Favorites.Add(new SavedCommandRow(favorite, ""));
@@ -165,6 +179,7 @@ public sealed partial class CommandCenterViewModel : ObservableObject
 
     private void AddHistoryRow(CommandHistoryEntry entry)
     {
+        if (ServerFilter is not null && entry.ServerId != ServerFilter) return;
         History.Insert(0, Row(entry, _inventory.Snapshot.Servers.ToDictionary(s => s.Id)));
         while (History.Count > CommandStore.HistoryLimit) History.RemoveAt(History.Count - 1);
         OnPropertyChanged(nameof(HasHistory));

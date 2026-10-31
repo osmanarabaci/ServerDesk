@@ -41,6 +41,9 @@ public sealed record DbObjectRow(DbObject Item)
 /// </summary>
 public sealed partial class DatabasesViewModel : ObservableObject
 {
+    /// <summary>A connection was established: server and endpoint ids (recent connections).</summary>
+    public event Action<Guid, Guid>? Opened;
+
     private static readonly IBrush Green = new SolidColorBrush(Color.Parse("#34C759"));
     private static readonly IBrush Orange = new SolidColorBrush(Color.Parse("#FF9F0A"));
     private static readonly IBrush Red = new SolidColorBrush(Color.Parse("#FF3B30"));
@@ -216,6 +219,7 @@ public sealed partial class DatabasesViewModel : ObservableObject
             }
             _session = session;
             Connected = true;
+            Opened?.Invoke(item.Server.Id, item.Endpoint.Id);
             ConnectionText = $"{DbSql.EngineName(session.Engine)} {Short(session.ServerVersion)} · {login.User}@{item.Server.Host}" +
                              (session.Database is { } db ? $"/{db}" : "") + " · " + session.Security;
             if (Query.Length == 0) Query = "SELECT 1;";

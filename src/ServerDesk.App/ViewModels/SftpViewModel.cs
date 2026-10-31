@@ -183,6 +183,9 @@ public enum SftpState
 /// </summary>
 public sealed partial class SftpViewModel : ObservableObject
 {
+    /// <summary>A connection was established: server and endpoint ids (recent connections).</summary>
+    public event Action<Guid, Guid>? Opened;
+
     private readonly InventoryStore _store;
     private readonly ISshHost _host;
     private SftpSession? _session;
@@ -315,6 +318,7 @@ public sealed partial class SftpViewModel : ObservableObject
 
         _session = session;
         State = SftpState.Connected;
+        Opened?.Invoke(target.Server.Id, target.Endpoint.Id);
         StatusText = $"SFTP · {login.Target.Username}@{login.Target.Host}" + (login.Target.Port == 22 ? "" : $":{login.Target.Port}");
         await NavigateRemoteAsync(session.HomeDirectory);
     }

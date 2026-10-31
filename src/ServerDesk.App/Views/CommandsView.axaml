@@ -19,15 +19,22 @@
             </StackPanel>
           </Button>
         </StackPanel>
-        <StackPanel Orientation="Horizontal" Spacing="12">
+        <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="12">
           <ListBox Classes="seg" ItemsSource="{Binding Tabs}" SelectedItem="{Binding Tab}">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="vm:SegmentOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
             </ListBox.ItemTemplate>
           </ListBox>
-          <TextBlock Text="Etkileşimli shell’deki her komut yakalanamaz; uygulamadan başlatılanlar ayrıca izlenir."
-                     FontSize="11.5" Classes="secondary" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-        </StackPanel>
+          <Button Grid.Column="1" Classes="ctl" Height="24" Padding="8,0" FontSize="12" IsVisible="{Binding HasServerFilter}"
+                  Command="{Binding ClearServerFilterCommand}" ToolTip.Tip="Tüm sunucuların geçmişini göster">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <TextBlock Text="{Binding ServerFilterLabel}" VerticalAlignment="Center" />
+              <TextBlock Classes="icon secondary" Text="close" FontSize="14" />
+            </StackPanel>
+          </Button>
+          <TextBlock Grid.Column="2" Text="Etkileşimli shell’deki her komut yakalanamaz; uygulamadan başlatılanlar ayrıca izlenir."
+                     FontSize="11.5" Classes="secondary" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
+        </Grid>
       </DockPanel>
     </Border>
 

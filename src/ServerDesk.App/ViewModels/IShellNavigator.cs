@@ -21,6 +21,15 @@ public interface IShellNavigator
     /// <summary>Opens the SFTP page connected to the server.</summary>
     void OpenSftp(Guid serverId);
 
+    /// <summary>Containers › Docker connected to the server.</summary>
+    void OpenDocker(Guid serverId);
+
+    /// <summary>Command Center filtered to the server; <paramref name="run"/> also opens the run sheet.</summary>
+    void OpenCommands(Guid serverId, bool run);
+
+    /// <summary>Opens the connection again (Dashboard "Son bağlantılar").</summary>
+    Task OpenRecentAsync(RecentConnection connection);
+
     /// <summary>Opens a session to the endpoint (default: the server's primary one).</summary>
     Task ConnectAsync(Server server, ServerEndpoint? endpoint = null);
 }

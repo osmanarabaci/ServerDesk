@@ -64,6 +64,8 @@ public sealed partial class App : Application
         services.AddSingleton<HealthMonitor>();
         services.AddSingleton<UpdateService>();
         services.AddSingleton<IKubeContextRepository, SqliteKubeContextRepository>();
+        services.AddSingleton<IRecentConnectionRepository, SqliteRecentConnectionRepository>();
+        services.AddSingleton<RecentConnectionsService>();
         services.AddSingleton<VaultService>();
         services.AddSingleton(sp => new ClipboardService(() =>
             (Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow?.Clipboard));

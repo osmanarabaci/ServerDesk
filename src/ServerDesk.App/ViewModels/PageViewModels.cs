@@ -15,6 +15,12 @@ public sealed record Metric(string Label, string Value, string Summary, IBrush C
 
 
 /// <summary>A server that needs attention (design: attention rows).</summary>
+/// <summary>A row of "Son bağlantılar": click opens the same kind of connection again.</summary>
+public sealed record RecentItem(RecentConnection Connection, string Name, EnvironmentStyle Environment, string Icon, string Kind, string When)
+{
+    public Guid ServerId => Connection.ServerId;
+}
+
 public sealed record AttentionItem(Guid ServerId, string Name, EnvironmentStyle Environment, string Issue, IBrush IssueColor, string Detail);
 
 /// <summary>Dashboard (design: metrics, "Dikkat gerektirenler", recent connections, workspaces).</summary>
@@ -24,9 +30,13 @@ public sealed partial class DashboardViewModel : ObservableObject
     private readonly IShellNavigator _navigator;
     private readonly HealthMonitor _health;
     private readonly Func<int> _openSessions;
+    private readonly RecentConnectionsService? _recent;
 
-    public DashboardViewModel(InventoryStore store, IShellNavigator navigator, HealthMonitor health, Func<int>? openSessions = null)
+    public DashboardViewModel(InventoryStore store, IShellNavigator navigator, HealthMonitor health, Func<int>? openSessions = null,
+        RecentConnectionsService? recent = null)
     {
+        _recent = recent;
+        if (recent is not null) recent.Changed += (_, _) => Refresh();
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(navigator);
         ArgumentNullException.ThrowIfNull(health);
@@ -45,7 +55,38 @@ public sealed partial class DashboardViewModel : ObservableObject
         OnPropertyChanged(nameof(HasAttention));
         OnPropertyChanged(nameof(ScanText));
         OnPropertyChanged(nameof(IsScanning));
+        OnPropertyChanged(nameof(Recent));
+        OnPropertyChanged(nameof(HasRecent));
     }
+
+    /// <summary>The last ten distinct connections (server and kind), newest first.</summary>
+    public IReadOnlyList<RecentItem> Recent
+    {
+        get
+        {
+            if (_recent is null) return [];
+            var now = DateTimeOffset.Now;
+            return _recent.Latest(id => _store.Find(id) is not null, 10).Select(r =>
+            {
+                var server = _store.Find(r.ServerId)!;
+                var endpoint = server.Endpoints.FirstOrDefault(e => e.Id == r.EndpointId);
+                var (icon, kind) = r.Kind switch
+                {
+                    ConnectionKind.Ssh => ("terminal", "SSH"),
+                    ConnectionKind.Rdp => ("desktop_windows", "RDP"),
+                    ConnectionKind.Sftp => ("folder_open", "SFTP"),
+                    ConnectionKind.Docker => ("deployed_code", "Docker"),
+                    _ => ("database", endpoint is null ? "Veritabanı" : OsText.ProtocolName(endpoint.Protocol)),
+                };
+                return new RecentItem(r, server.Name, EnvironmentStyle.For(server.Environment), icon, kind, HealthStyle.Ago(r.At, now));
+            }).ToList();
+        }
+    }
+
+    public bool HasRecent => Recent.Count > 0;
+
+    [RelayCommand]
+    private Task OpenRecentAsync(RecentItem? item) => item is null ? Task.CompletedTask : _navigator.OpenRecentAsync(item.Connection);
 
     private static string Count(int value) => value.ToString(System.Globalization.CultureInfo.CurrentCulture);
 

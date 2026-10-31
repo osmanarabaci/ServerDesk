@@ -7,6 +7,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ServerDesk.App.Presentation;
 using ServerDesk.App.Services;
+using ServerDesk.Core.Health;
 using ServerDesk.Core.Inventory;
 
 namespace ServerDesk.App.ViewModels;
@@ -33,6 +34,7 @@ public sealed record GroupItem(Guid Id, string Name, int Count, Thickness Indent
 public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, ISshHost
 {
     private readonly InventoryStore _store;
+    private readonly RecentConnectionsService? _recent;
     private readonly CommandStore _commands;
     private readonly HealthMonitor _health;
     private readonly UpdateService? _updates;
@@ -45,9 +47,10 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
     private bool _syncingNav;
 
     public ShellViewModel(InventoryStore store, VaultService vault, ClipboardService clipboard, CommandStore commands, HealthMonitor health,
-        IKubeContextRepository kubeContexts, UpdateService? updates = null)
+        IKubeContextRepository kubeContexts, UpdateService? updates = null, RecentConnectionsService? recent = null)
     {
         _updates = updates;
+        _recent = recent;
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(commands);
         ArgumentNullException.ThrowIfNull(health);
@@ -68,7 +71,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
             if (e.PropertyName is nameof(HasSheet) or nameof(IsLocked))
                 Terminal.IsObscured = HasSheet || IsLocked;
         };
-        Dashboard = new DashboardViewModel(store, this, health, () => Terminal.OpenCount);
+        Dashboard = new DashboardViewModel(store, this, health, () => Terminal.OpenCount, recent);
         Terminal.Sessions.CollectionChanged += (_, _) =>
         {
             UpdateTitle();
@@ -80,6 +83,9 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
         Sftp = new SftpViewModel(store, this);
         Databases = new DatabasesViewModel(store, this, commands);
         Containers = new ContainersViewModel(new DockerViewModel(store, this, commands), new KubernetesViewModel(this, commands, kubeContexts));
+        Sftp.Opened += (server, endpoint) => Record(server, endpoint, ConnectionKind.Sftp);
+        Databases.Opened += (server, endpoint) => Record(server, endpoint, ConnectionKind.Database);
+        Containers.Docker.Opened += (server, endpoint) => Record(server, endpoint, ConnectionKind.Docker);
         Commands = new CommandCenterViewModel(commands, store, this);
 
         _store.Changed += (_, _) => RefreshSidebar();
@@ -214,6 +220,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
         await _store.ReloadAsync();
         await _commands.ReloadAsync();
         await _health.LoadAsync();
+        if (_recent is not null) await _recent.LoadAsync();
         Go(Page.Dashboard);
     }
 
@@ -438,7 +445,15 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
             {
                 QuickConnectSheet = null;
                 await ConnectAsync(server, server.Endpoints[0], user);
-            });
+            })
+        {
+            Recent = Dashboard.Recent.Take(5).ToList(),
+            OpenRecent = item =>
+            {
+                QuickConnectSheet = null;
+                _ = OpenRecentAsync(item.Connection);
+            },
+        };
     }
 
     public Task ConnectAsync(Server server, ServerEndpoint? endpoint = null) => ConnectAsync(server, endpoint, userOverride: null);
@@ -454,6 +469,81 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
         if (await CreateSessionAsync(server, endpoint, userOverride) is not { } session) return;
         Terminal.Open(session);
         Go(Page.Terminal);
+        Record(session.ServerId, session.EndpointId, session is RdpSessionViewModel ? ConnectionKind.Rdp : ConnectionKind.Ssh);
+    }
+
+    private void Record(Guid serverId, Guid? endpointId, ConnectionKind kind)
+    {
+        if (_recent is not null) _ = _recent.RecordAsync(serverId, endpointId, kind);
+    }
+
+    public async Task OpenRecentAsync(RecentConnection connection)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        if (_store.Find(connection.ServerId) is not { } server) return;
+        var endpoint = server.Endpoints.FirstOrDefault(e => e.Id == connection.EndpointId);
+        switch (connection.Kind)
+        {
+            case ConnectionKind.Sftp:
+                OpenSftp(server.Id);
+                break;
+            case ConnectionKind.Docker:
+                OpenDocker(server.Id);
+                break;
+            case ConnectionKind.Database when endpoint is null:
+                OpenDatabase(server.Id);
+                break;
+            default:
+                await ConnectAsync(server, endpoint);
+                break;
+        }
+    }
+
+    /// <summary>Containers › Docker on the server, connected.</summary>
+    public void OpenDocker(Guid serverId)
+    {
+        Containers.Mode = Containers.Modes[1];
+        Containers.Docker.Select(serverId);
+        Go(Page.Containers);
+    }
+
+    /// <summary>Databases on the server's first database endpoint.</summary>
+    public void OpenDatabase(Guid serverId)
+    {
+        if (_store.Find(serverId) is not { } server) return;
+        if (server.Endpoints.FirstOrDefault(e => Core.Databases.DbSql.EngineOf(e.Protocol) is not null) is not { } endpoint)
+        {
+            ShowToast($"{server.Name} için veritabanı bağlantısı tanımlı değil.");
+            return;
+        }
+        Databases.Select(serverId, endpoint.Id);
+        Go(Page.Databases);
+    }
+
+    /// <summary>Command Center with the history of the server; <paramref name="run"/> also opens the run sheet on it.</summary>
+    public void OpenCommands(Guid serverId, bool run)
+    {
+        Commands.ServerFilter = serverId;
+        Commands.Tab = Commands.Tabs[0];
+        Go(Page.Commands);
+        if (run) Commands.OpenRun("Komut çalıştır", "", serverId);
+    }
+
+    public async Task CheckHealthAsync(Guid serverId)
+    {
+        if (_store.Find(serverId) is not { } server) return;
+        ShowToast($"{server.Name} denetleniyor…");
+        if (await _health.CheckAsync(server) is { } sample)
+            ShowToast($"{server.Name}: {HealthRules.Issue(sample) ?? "sorun yok"}");
+        else
+            ShowToast("Kasa kilitli ya da kontrol zaten sürüyor.");
+    }
+
+    public async Task CopyAddressAsync(Guid serverId)
+    {
+        if (_store.Find(serverId) is not { } server) return;
+        await _clipboard.CopyTextAsync(server.Host);
+        ShowToast($"{server.Host} kopyalandı");
     }
 
     /// <summary>
@@ -787,16 +877,36 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
         }
     }
 
-    /// <summary>Drop target of the server list: moves the dragged servers into the group.</summary>
-    public async Task MoveServersAsync(IReadOnlyCollection<Guid> serverIds, Guid groupId)
+    /// <summary>Moves servers into the group (null: ungrouped); the drop target of the list and the menu's "Gruba taşı".</summary>
+    public async Task MoveServersAsync(IReadOnlyCollection<Guid> serverIds, Guid? groupId)
     {
         ArgumentNullException.ThrowIfNull(serverIds);
         if (serverIds.Count == 0) return;
         await _store.MoveServersAsync(serverIds, groupId);
+        var target = groupId is null ? "Grupsuz" : _store.Search.GroupPath(groupId);
         ShowToast(serverIds.Count == 1 && _store.Find(serverIds.First()) is { } one
-            ? $"{one.Name} → {_store.Search.GroupPath(groupId)}"
-            : $"{serverIds.Count} sunucu → {_store.Search.GroupPath(groupId)}");
+            ? $"{one.Name} → {target}"
+            : $"{serverIds.Count} sunucu → {target}");
     }
+
+    /// <summary>"Gruba taşı" choices: ungrouped, then every group by its path.</summary>
+    public IReadOnlyList<(Guid? Id, string Label)> GroupChoices() =>
+        [(null, "Grupsuz"), .. _store.Snapshot.Groups
+            .Select(g => ((Guid?)g.Id, _store.Search.GroupPath(g.Id)))
+            .OrderBy(g => g.Item2, StringComparer.CurrentCulture)];
+
+    /// <summary>The servers a menu on <paramref name="server"/> acts on: the list selection when the server is part of it.</summary>
+    public IReadOnlyList<Server> MenuTargets(Server server)
+    {
+        ArgumentNullException.ThrowIfNull(server);
+        return Servers.SelectedRows.Count > 1 && Servers.SelectedRows.Any(r => r.Id == server.Id)
+            ? Servers.SelectedRows.Select(r => r.Server).ToList()
+            : [server];
+    }
+
+    public Server? FindServer(Guid id) => _store.Find(id);
+
+    public Task ToggleFavoriteAsync(Guid serverId) => _store.ToggleFavoriteAsync(serverId);
 
     // --- Servers --------------------------------------------------------------------------------
 

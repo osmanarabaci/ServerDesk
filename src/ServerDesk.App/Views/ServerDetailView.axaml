@@ -23,6 +23,19 @@
           <TextBlock Text="{Binding Summary}" FontSize="12" Classes="secondary" />
         </StackPanel>
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Classes="ctl" Height="28" CornerRadius="7" Command="{Binding RunCommandCommand}" IsVisible="{Binding HasSsh}"
+                  ToolTip.Tip="Komut Merkezi'nde bu sunucuda komut çalıştır">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <TextBlock Classes="icon secondary" Text="terminal" FontSize="16" />
+              <TextBlock Text="Komut çalıştır" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Classes="ctl" Height="28" CornerRadius="7" Command="{Binding ShowHistoryCommand}" ToolTip.Tip="Bu sunucunun komut geçmişi">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <TextBlock Classes="icon secondary" Text="history" FontSize="16" />
+              <TextBlock Text="Geçmiş" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
           <Button Classes="ctl" Height="28" CornerRadius="7" Command="{Binding EditCommand}">
             <StackPanel Orientation="Horizontal" Spacing="5">
               <TextBlock Classes="icon secondary" Text="edit" FontSize="16" />
@@ -34,6 +47,10 @@
               <TextBlock Classes="icon" Classes.filled="{Binding Row.IsFavorite}" Text="star" FontSize="16" Foreground="{StaticResource StarBrush}" />
               <TextBlock Text="{Binding FavoriteLabel}" VerticalAlignment="Center" />
             </StackPanel>
+          </Button>
+          <Button x:Name="MoreButton" Classes="ctl" Height="28" Width="32" Padding="0" CornerRadius="7" Click="OnMoreClick"
+                  ToolTip.Tip="Diğer işlemler (çoğalt, gruba taşı, sil…)">
+            <TextBlock Classes="icon secondary" Text="more_horiz" FontSize="18" />
           </Button>
           <Button Classes="accent" Padding="14,0" Command="{Binding ConnectCommand}">
             <StackPanel Orientation="Horizontal" Spacing="5">

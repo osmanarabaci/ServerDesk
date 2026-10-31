@@ -33,6 +33,19 @@ public sealed partial class QuickConnectViewModel : ObservableObject
 
     public IReadOnlyList<SegmentOption> Protocols { get; } = [new("ssh", "SSH"), new("rdp", "RDP")];
 
+    /// <summary>Recently opened saved connections; one click opens them again.</summary>
+    public IReadOnlyList<RecentItem> Recent { get; init; } = [];
+
+    public bool HasRecent => Recent.Count > 0;
+
+    public Action<RecentItem>? OpenRecent { get; init; }
+
+    [RelayCommand]
+    private void OpenRecentItem(RecentItem? item)
+    {
+        if (item is not null) OpenRecent?.Invoke(item);
+    }
+
     public IReadOnlyList<CredentialOption> Profiles { get; }
 
     public bool HasProfiles => Profiles.Count > 0;

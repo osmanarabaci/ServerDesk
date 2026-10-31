@@ -35,6 +35,9 @@ public sealed record DockerRow(DockerContainer Container, IBrush StatusColor)
 /// </summary>
 public sealed partial class DockerViewModel : ObservableObject
 {
+    /// <summary>A connection was established: server and endpoint ids (recent connections).</summary>
+    public event Action<Guid, Guid>? Opened;
+
     private const int MaxLogChars = 512 * 1024;
     private static readonly IBrush Green = new SolidColorBrush(Color.Parse("#34C759"));
     private static readonly IBrush Red = new SolidColorBrush(Color.Parse("#FF3B30"));
@@ -173,6 +176,7 @@ public sealed partial class DockerViewModel : ObservableObject
             }
             _docker = docker;
             IsConnected = true;
+            Opened?.Invoke(target.Server.Id, target.Endpoint.Id);
             StatusText = $"Docker {docker.ServerVersion} · {login.Target.Username}@{login.Target.Host}" + (docker.UsesSudo ? " · sudo ile" : "");
             await RefreshAsync();
         }
@@ -204,6 +208,15 @@ public sealed partial class DockerViewModel : ObservableObject
     }
 
     /// <summary>Closes the connection (vault locked, server removed).</summary>
+    /// <summary>Opens the tab on the server (its detail page or menu) and connects.</summary>
+    public void Select(Guid serverId)
+    {
+        if (Targets.FirstOrDefault(t => t.Server.Id == serverId) is { } target && target != SelectedTarget)
+            SelectedTarget = target;
+        else if (!IsConnected && SelectedTarget is not null)
+            _ = ConnectAsync();
+    }
+
     public void Disconnect() => Disconnect(keepTarget: false);
 
     private void Disconnect(bool keepTarget)
