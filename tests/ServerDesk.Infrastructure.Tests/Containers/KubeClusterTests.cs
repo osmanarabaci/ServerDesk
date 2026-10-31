@@ -46,8 +46,9 @@ public sealed class KubeClusterTests : IDisposable
     [Fact]
     public async Task Contexts_NamespacesAndPods()
     {
+        var cluster = Cluster; // skips without the test cluster, before any assertion
         Assert.Contains(KubeCluster.LoadContexts().Contexts, c => c.Name == ContextName);
-        Assert.Matches(@"^v\d+\.\d+", await Cluster.ServerVersionAsync(Token));
+        Assert.Matches(@"^v\d+\.\d+", await cluster.ServerVersionAsync(Token));
         Assert.Contains(Namespace, await Cluster.NamespacesAsync(Token));
 
         var pod = await RunningPodAsync("web");
@@ -113,7 +114,8 @@ public sealed class KubeClusterTests : IDisposable
     [Fact]
     public async Task Errors_AreFriendly()
     {
-        var ex = await Assert.ThrowsAsync<KubeException>(() => Cluster.LogsAsync(Namespace, "yok-boyle-bir-pod", null, 10, Token));
+        var cluster = Cluster; // outside the lambda, so a missing cluster skips instead of failing the assertion
+        var ex = await Assert.ThrowsAsync<KubeException>(() => cluster.LogsAsync(Namespace, "yok-boyle-bir-pod", null, 10, Token));
         Assert.StartsWith("Loglar alınamadı", ex.Message, StringComparison.Ordinal);
         Assert.Contains("not found", ex.Message, StringComparison.Ordinal);
     }

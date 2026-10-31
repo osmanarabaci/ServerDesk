@@ -14,6 +14,7 @@ public sealed class DockerHostTests : IAsyncLifetime
 {
     private readonly string _name = "sd-docker-test-" + Guid.NewGuid().ToString("N")[..8];
     private DockerHost? _host;
+    private bool _created;
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -63,6 +64,7 @@ public sealed class DockerHostTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         var key = await RequireAsync();
+        _created = true;
         await LocalDockerAsync("run", "-d", "--name", _name, "-e", "SECRET=cok-gizli-deger", "--label", "serverdesk-test=1",
             "alpine:3.22", "sh", "-c", "i=0; while true; do i=$((i+1)); echo \"satır $i ğüş\"; sleep 0.2; done");
         _host = await ConnectAsync(key);
@@ -71,7 +73,7 @@ public sealed class DockerHostTests : IAsyncLifetime
     public async ValueTask DisposeAsync()
     {
         _host?.Dispose();
-        await LocalDockerAsync("rm", "-f", _name);
+        if (_created) await LocalDockerAsync("rm", "-f", _name); // nothing to remove when the test was skipped
     }
 
     [Fact]
