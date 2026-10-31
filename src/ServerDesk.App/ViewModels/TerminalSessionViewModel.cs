@@ -50,6 +50,12 @@ public sealed partial class TerminalSessionViewModel : SessionViewModel
     public SshTarget Target => _target;
 
     /// <summary>
+    /// Run in place of the login shell once connected (e.g. <c>docker exec -it …</c>); leaving it
+    /// ends the session. Such sessions are not saved in workspaces.
+    /// </summary>
+    public string? InitialCommand { get; init; }
+
+    /// <summary>
     /// Checked before Enter (text = the line on screen) or a multi-line paste is sent; returns
     /// whether to send. Null sends everything as typed.
     /// </summary>
@@ -80,6 +86,7 @@ public sealed partial class TerminalSessionViewModel : SessionViewModel
         {
             await session.ConnectAsync(_columns, _rows, CancellationToken.None);
             State = SessionState.Connected;
+            if (InitialCommand is { } command) session.Write("exec " + command + "\n");
             Meta = $"{session.HostKey?.Algorithm} · {_columns}×{_rows}";
         }
         catch (SshSessionException ex)

@@ -74,7 +74,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
         _layoutSaveTimer.Tick += async (_, _) => await SaveLastLayoutAsync();
         Sftp = new SftpViewModel(store, this);
         Databases = new DatabasesViewModel(store, this, commands);
-        Containers = new ContainersViewModel(this);
+        Containers = new ContainersViewModel(this, new DockerViewModel(store, this, commands));
         Commands = new CommandCenterViewModel(commands, store, this);
 
         _store.Changed += (_, _) => RefreshSidebar();
@@ -365,6 +365,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
             CloseCommandSheet();
             Sftp.Disconnect();
             _ = Databases.DisconnectAsync();
+            Containers.Docker.Disconnect();
             _health.Stop();
             if (Prompt is IPrompt pending)
             {
@@ -454,7 +455,8 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
     /// anything missing; the host key or certificate is checked against the vault when it connects.
     /// Returns null when the user cancels or the endpoint cannot be opened here.
     /// </summary>
-    private async Task<SessionViewModel?> CreateSessionAsync(Server server, ServerEndpoint? endpoint, string? userOverride)
+    private async Task<SessionViewModel?> CreateSessionAsync(Server server, ServerEndpoint? endpoint, string? userOverride,
+        string? initialCommand = null, string? title = null)
     {
         ArgumentNullException.ThrowIfNull(server);
         endpoint ??= server.Endpoints.FirstOrDefault(e => e.Protocol == EndpointProtocol.Ssh) ?? (server.Endpoints.Count > 0 ? server.Endpoints[0] : null);
@@ -483,12 +485,13 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
             };
         }
 
-        return new TerminalSessionViewModel(isSaved ? server.Name : server.Host, server.Environment, isSaved,
+        return new TerminalSessionViewModel(title ?? (isSaved ? server.Name : server.Host), server.Environment, isSaved,
             new Infrastructure.Ssh.SshTarget(server.Host, endpoint.Port, login.User), login.ToSshAuth(), VerifyHostKeyAsync, SaveSessionToInventory)
         {
             ServerId = server.Id,
             EndpointId = endpoint.Id,
             InputGuard = GuardTerminalInputAsync,
+            InitialCommand = initialCommand,
         };
     }
 
@@ -536,6 +539,13 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
             : null;
 
     Task<bool> ISshHost.VerifyHostKeyAsync(Infrastructure.Ssh.SshHostKey key) => VerifyHostKeyAsync(key);
+
+    public async Task OpenTerminalAsync(Server server, ServerEndpoint endpoint, string command, string title)
+    {
+        if (await CreateSessionAsync(server, endpoint, null, command, title) is not { } session) return;
+        Terminal.Open(session);
+        Go(Page.Terminal);
+    }
 
     Task<bool> ISshHost.VerifyCertificateAsync(string host, int port, string fingerprint, string subject) =>
         VerifyTrustAsync(host, port, "x509-sha256", fingerprint, isCertificate: true, subject);
@@ -635,7 +645,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
     private Workspace CaptureWorkspace(Guid id, string name, string? description, WorkspaceKind kind)
     {
         var items = Terminal.Sessions
-            .Where(s => s.ServerId != Guid.Empty)
+            .Where(s => s.ServerId != Guid.Empty && s is not TerminalSessionViewModel { InitialCommand: not null })
             .Select(s => new WorkspaceItem(s.ServerId, s.EndpointId, Terminal.IsSplit && s == Terminal.Secondary ? 1 : 0, s == Terminal.Active, s.WorkspaceOptions))
             .ToList();
         return new Workspace(id, name, description, kind, Terminal.IsSplit && items.Any(i => i.Pane == 1), items, DateTimeOffset.Now);

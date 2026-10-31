@@ -30,6 +30,9 @@ public interface ISshHost
     /// <summary>Production confirmation for a critical command.</summary>
     Task<bool> ConfirmCriticalAsync(string serverName, string command, CriticalMatch match, bool isInteractive);
 
+    /// <summary>Opens an SSH terminal tab that runs <paramref name="command"/> instead of the login shell.</summary>
+    Task OpenTerminalAsync(Server server, ServerEndpoint endpoint, string command, string title);
+
     /// <summary>Shows a prompt over everything and waits for its answer (Esc cancels it).</summary>
     Task<T> PromptAsync<T>(IPrompt<T> prompt);
 

@@ -139,50 +139,45 @@ public sealed partial class DashboardViewModel : ObservableObject
     }
 }
 
+/// <summary>Containers page: the Docker tab is real (over SSH); Kubernetes is a preview until its step.</summary>
 public sealed partial class ContainersViewModel : PreviewPageViewModel
 {
-    public ContainersViewModel(IShellNavigator navigator) : base("F4", navigator)
+    public ContainersViewModel(IShellNavigator navigator, DockerViewModel docker) : base("F4", navigator)
     {
-        Mode = Modes[0];
+        ArgumentNullException.ThrowIfNull(docker);
+        Docker = docker;
+        Mode = Modes[1];
     }
+
+    public DockerViewModel Docker { get; }
 
     public IReadOnlyList<SegmentOption> Modes { get; } = [new("k8s", "Kubernetes"), new("docker", "Docker")];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsKubernetes), nameof(Rows), nameof(Headers))]
+    [NotifyPropertyChangedFor(nameof(IsKubernetes), nameof(IsDocker))]
     public partial SegmentOption Mode { get; set; }
 
     public bool IsKubernetes => Mode.Key == "k8s";
+
+    public bool IsDocker => !IsKubernetes;
 
     public IReadOnlyList<string> Contexts { get; } = ["prd-ist-01", "stg-ist-01", "dev-local"];
 
     public IReadOnlyList<string> Namespaces { get; } = ["payments", "checkout", "monitoring", "kube-system"];
 
-    public IReadOnlyList<string> Headers => IsKubernetes
-        ? ["Pod", "Durum", "Hazır", "Yeniden başlatma", "Yaş", "Node"]
-        : ["Container", "Durum", "İmaj", "Portlar", "Çalışma", "ID"];
-
     private static readonly IBrush Running = new SolidColorBrush(Color.Parse("#34C759"));
     private static readonly IBrush Failing = new SolidColorBrush(Color.Parse("#FF3B30"));
-    private static readonly IBrush Stopped = new SolidColorBrush(Color.Parse("#8E8E93"));
 
-    public IReadOnlyList<ContainerRow> Rows => IsKubernetes
-        ?
-        [
-            new("payments-api-7d9f8c6b5-x2k4p", "Running", Running, "1/1", "0", "3 gün", "node-2"),
-            new("payments-api-7d9f8c6b5-p8w1z", "Running", Running, "1/1", "0", "3 gün", "node-4"),
-            new("payments-worker-5c8f7d9b-qq81z", "Running", Running, "1/1", "1", "3 gün", "node-1"),
-            new("fraud-scorer-6b7c9d8f4-m1n2b", "CrashLoopBackOff", Failing, "0/1", "17", "3 gün", "node-3"),
-            new("ledger-sync-84d7c6f5b-r2t9k", "Running", Running, "1/1", "0", "6 gün", "node-2"),
-        ]
-        :
-        [
-            new("app", "Running", Running, "registry.local/shop-app:2026.10.31", "8080→8080", "14 gün", "8e4c1f2a9b0d"),
-            new("nginx", "Running", Running, "nginx:1.27-alpine", "443→443", "14 gün", "2b7d90ce113a"),
-            new("redis", "Running", Running, "redis:7.4", "6379", "14 gün", "f01aa6d4e2c9"),
-            new("migrate", "Exited (0)", Stopped, "registry.local/shop-migrate:2026.10.31", "—", "14 gün", "5d01c7e8b3fa"),
-        ];
+    /// <summary>Sample pods (marked "Önizleme") until the Kubernetes step.</summary>
+    public IReadOnlyList<ContainerRow> Pods { get; } =
+    [
+        new("payments-api-7d9f8c6b5-x2k4p", "Running", Running, "1/1", "0", "3 gün", "node-2"),
+        new("payments-api-7d9f8c6b5-p8w1z", "Running", Running, "1/1", "0", "3 gün", "node-4"),
+        new("payments-worker-5c8f7d9b-qq81z", "Running", Running, "1/1", "1", "3 gün", "node-1"),
+        new("fraud-scorer-6b7c9d8f4-m1n2b", "CrashLoopBackOff", Failing, "0/1", "17", "3 gün", "node-3"),
+        new("ledger-sync-84d7c6f5b-r2t9k", "Running", Running, "1/1", "0", "6 gün", "node-2"),
+    ];
 
     [RelayCommand]
-    private void Act() => NotYet("Kubernetes ve Docker yönetimi");
+    private void Act() => NotYet("Kubernetes yönetimi");
 }

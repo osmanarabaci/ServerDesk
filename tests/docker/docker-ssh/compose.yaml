@@ -1,0 +1,8 @@
+# Docker-over-SSH test target on 127.0.0.1:2223 (see README.md).
+name: serverdesk-test-docker
+services:
+  ssh:
+    build: .
+    image: serverdesk-test-docker-ssh
+    ports: ["127.0.0.1:2223:22"]
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock"]

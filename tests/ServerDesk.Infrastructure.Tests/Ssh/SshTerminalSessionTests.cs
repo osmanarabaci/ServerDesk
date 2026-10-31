@@ -138,4 +138,22 @@ public sealed class SshTerminalSessionTests
         var ex = await Assert.ThrowsAsync<SshSessionException>(() => session.ConnectAsync(80, 24, Token));
         Assert.Contains("ulaşılamadı", ex.Message, StringComparison.Ordinal);
     }
+
+    /// <summary>Regression: the app crashed when a resize arrived after the remote shell had exited.</summary>
+    [Fact]
+    public async Task AfterRemoteExit_WriteAndResizeAreIgnored()
+    {
+        var key = RequireServer();
+        using var session = Session(key);
+        var closed = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        session.Closed += reason => closed.TrySetResult(reason);
+        await session.ConnectAsync(80, 24, Token);
+
+        session.Write("exit\n");
+        await closed.Task.WaitAsync(TimeSpan.FromSeconds(10), Token);
+
+        session.Resize(100, 30);
+        session.Write("ls\n");
+    }
+
 }

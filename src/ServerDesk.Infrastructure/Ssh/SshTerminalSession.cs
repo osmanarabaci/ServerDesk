@@ -42,18 +42,37 @@ public sealed class SshTerminalSession : IDisposable
         _reader.Start();
     }
 
+    /// <remarks>
+    /// When the remote side ends the shell, SSH.NET disposes the stream before <see cref="Closed"/>
+    /// reaches the UI; input and resizes in that window are dropped instead of throwing.
+    /// </remarks>
     public void Write(string data)
     {
         ArgumentNullException.ThrowIfNull(data);
         if (_shell is null || _disposed) return;
         var bytes = Encoding.UTF8.GetBytes(data);
-        _shell.Write(bytes, 0, bytes.Length);
-        _shell.Flush();
+        try
+        {
+            _shell.Write(bytes, 0, bytes.Length);
+            _shell.Flush();
+        }
+        catch (Exception ex) when (ex is ObjectDisposedException or SshException or IOException)
+        {
+            // The shell has ended; Closed reports it.
+        }
     }
 
     public void Resize(int columns, int rows)
     {
-        if (!_disposed) _shell?.ChangeWindowSize((uint)columns, (uint)rows, 0, 0);
+        if (_disposed || _shell is null) return;
+        try
+        {
+            _shell.ChangeWindowSize((uint)columns, (uint)rows, 0, 0);
+        }
+        catch (Exception ex) when (ex is ObjectDisposedException or SshException or IOException)
+        {
+            // The shell has ended; Closed reports it.
+        }
     }
 
     public bool HasPending
