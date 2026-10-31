@@ -3,17 +3,108 @@
              xmlns:vm="using:ServerDesk.App.ViewModels"
              x:Class="ServerDesk.App.Views.TerminalView"
              x:DataType="vm:TerminalViewModel">
-  <!-- Design: noSessions empty state -->
-  <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
-    <TextBlock Classes="icon tertiary" Text="terminal" FontSize="44" />
-    <TextBlock Text="Açık oturum yok" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center" />
-    <TextBlock Text="Sunucular listesinden bir sunucu seçin ya da hızlıca bağlanın." FontSize="12.5" Classes="secondary" HorizontalAlignment="Center" />
-    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,4,0,0">
-      <Button Classes="ctl" Height="26" Padding="12,0" FontSize="12.5" Content="Sunuculara git"
-              Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).GoToCommand}" CommandParameter="{x:Static vm:Page.Servers}" />
-      <Button Classes="accent" Height="26" Padding="12,0" Content="Quick Connect…"
-              Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).QuickConnectCommand}" />
+  <UserControl.Styles>
+    <Style Selector="Border.tab">
+      <Setter Property="MinWidth" Value="140" />
+      <Setter Property="MaxWidth" Value="220" />
+      <Setter Property="CornerRadius" Value="7,7,0,0" />
+      <Setter Property="Padding" Value="10,0,6,0" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Border.tab.active">
+      <Setter Property="Background" Value="{DynamicResource WinBrush}" />
+      <Setter Property="BoxShadow" Value="0 0 0 0.5 #1A000000" />
+    </Style>
+    <Style Selector="Border.tab.active TextBlock.name">
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="ToggleButton.split">
+      <Setter Property="Height" Value="24" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Padding" Value="9,0" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Foreground" Value="{DynamicResource Label2Brush}" />
+    </Style>
+    <Style Selector="ToggleButton.split:checked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+    </Style>
+  </UserControl.Styles>
+
+  <Panel>
+    <!-- Sessions: tab bar + panes -->
+    <DockPanel IsVisible="{Binding HasSessions}">
+      <Border DockPanel.Dock="Top" Height="34" Padding="6,0" Background="{DynamicResource ToolbarBrush}"
+              BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.5">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+            <ToggleButton Classes="split" IsChecked="{Binding IsSplit}" ToolTip.Tip="Bölünmüş görünüm">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <TextBlock Classes="icon" Text="splitscreen_right" FontSize="16" Foreground="{Binding $parent[ToggleButton].Foreground}" />
+                <TextBlock Text="Böl" VerticalAlignment="Center" />
+              </StackPanel>
+            </ToggleButton>
+            <Button Classes="ghost" Height="24" Padding="9,0" Command="{Binding GoCommandsCommand}" ToolTip.Tip="Komut Merkezi">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <TextBlock Classes="icon" Text="keyboard_command_key" FontSize="16" />
+                <TextBlock Text="Komutlar" FontSize="12" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="2" Margin="0,4,0,0">
+            <ItemsControl ItemsSource="{Binding Sessions}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="2" /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:TerminalSessionViewModel">
+                  <Border Classes="tab" Classes.active="{Binding IsActive}" Height="30" PointerPressed="OnTabPressed">
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="7">
+                      <Ellipse Width="7" Height="7" Fill="{Binding TabColor}" />
+                      <TextBlock Grid.Column="1" Classes="name" Text="{Binding Title}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Grid.Column="2" Text="{Binding Kind}" FontSize="9.5" FontWeight="Bold" Classes="tertiary" VerticalAlignment="Center" LetterSpacing="0.3" />
+                      <Button Grid.Column="3" Classes="ghost" Width="18" Height="18" CornerRadius="4"
+                              Command="{Binding $parent[UserControl].((vm:TerminalViewModel)DataContext).CloseCommand}" CommandParameter="{Binding}">
+                        <TextBlock Classes="icon tertiary" Text="close" FontSize="14" />
+                      </Button>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Button Classes="ghost" Width="28" Height="28" Command="{Binding NewConnectionCommand}" ToolTip.Tip="Yeni bağlantı">
+              <TextBlock Classes="icon" Text="add" FontSize="18" />
+            </Button>
+          </StackPanel>
+        </DockPanel>
+      </Border>
+
+      <!-- Native terminal panes are laid out in code-behind (they must not be recreated). -->
+      <Grid x:Name="PaneHost" ColumnDefinitions="*,0,0" Background="#0D0D0F">
+        <StackPanel x:Name="EmptyPane" Grid.Column="2" IsVisible="False" Background="{StaticResource TerminalBrush}"
+                    HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+          <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10" Margin="0,200,0,0">
+            <TextBlock Text="Bölmek için ikinci bir oturum açın" Foreground="{StaticResource TerminalDimBrush}" HorizontalAlignment="Center" />
+            <Button Height="26" Padding="12,0" CornerRadius="6" Background="#1AFFFFFF" Foreground="#E6E6E6" FontSize="12"
+                    HorizontalAlignment="Center" Content="Quick Connect…" Command="{Binding NewConnectionCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </Grid>
+    </DockPanel>
+
+    <!-- Design: noSessions -->
+    <StackPanel IsVisible="{Binding !HasSessions}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
+      <TextBlock Classes="icon tertiary" Text="terminal" FontSize="44" />
+      <TextBlock Text="Açık oturum yok" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center" />
+      <TextBlock Text="Sunucular listesinden bir sunucu seçin ya da hızlıca bağlanın." FontSize="12.5" Classes="secondary" HorizontalAlignment="Center" />
+      <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,4,0,0">
+        <Button Classes="ctl" Height="26" Padding="12,0" FontSize="12.5" Content="Sunuculara git"
+                Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).GoToCommand}" CommandParameter="{x:Static vm:Page.Servers}" />
+        <Button Classes="accent" Height="26" Padding="12,0" Content="Quick Connect…" Command="{Binding NewConnectionCommand}" />
+      </StackPanel>
     </StackPanel>
-    <TextBlock Text="{Binding PreviewNote}" FontSize="11.5" Classes="tertiary" HorizontalAlignment="Center" Margin="0,8,0,0" />
-  </StackPanel>
+  </Panel>
 </UserControl>

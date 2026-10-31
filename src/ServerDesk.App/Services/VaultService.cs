@@ -72,15 +72,29 @@ public sealed class VaultService : IDisposable
         var session = _session ?? throw new InvalidOperationException("Kasa kilitli.");
         var list = session.Contents.Credentials.Where(c => c.Id != credential.Id).Append(credential)
             .OrderBy(c => c.Label, StringComparer.CurrentCultureIgnoreCase).ToList();
-        await Task.Run(() => session.Save(new VaultContents(list))).ConfigureAwait(true);
+        await Task.Run(() => session.Save(session.Contents with { Credentials = list })).ConfigureAwait(true);
         CredentialsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>SSH host keys trusted on first use; empty while locked.</summary>
+    public IReadOnlyList<KnownHost> KnownHosts => _session?.Contents.KnownHosts ?? [];
+
+    public HostKeyVerdict VerifyHostKey(string host, int port, string algorithm, string fingerprint) =>
+        Core.Vault.KnownHosts.Verify(KnownHosts, host, port, algorithm, fingerprint);
+
+    /// <summary>Stores (or replaces) a trusted host key and saves the vault.</summary>
+    public async Task TrustHostAsync(KnownHost host)
+    {
+        var session = _session ?? throw new InvalidOperationException("Kasa kilitli.");
+        var hosts = Core.Vault.KnownHosts.Trust(session.Contents.KnownHosts, host);
+        await Task.Run(() => session.Save(session.Contents with { KnownHosts = hosts })).ConfigureAwait(true);
     }
 
     public async Task DeleteCredentialAsync(Guid id)
     {
         var session = _session ?? throw new InvalidOperationException("Kasa kilitli.");
         var list = session.Contents.Credentials.Where(c => c.Id != id).ToList();
-        await Task.Run(() => session.Save(new VaultContents(list))).ConfigureAwait(true);
+        await Task.Run(() => session.Save(session.Contents with { Credentials = list })).ConfigureAwait(true);
         CredentialsChanged?.Invoke(this, EventArgs.Empty);
     }
 

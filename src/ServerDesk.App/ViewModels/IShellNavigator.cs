@@ -11,4 +11,7 @@ public interface IShellNavigator
     void OpenEditor(Server? server);
 
     void ShowToast(string message);
+
+    /// <summary>Opens a session to the endpoint (default: the server's primary one).</summary>
+    Task ConnectAsync(Server server, ServerEndpoint? endpoint = null);
 }

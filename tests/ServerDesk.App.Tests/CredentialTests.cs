@@ -40,6 +40,18 @@ public sealed class CredentialTests
     }
 
     [AvaloniaFact]
+    public async Task SavingProfiles_KeepsTrustedHostKeys()
+    {
+        await using var app = await ShellHarness.StartAsync();
+        await app.Vault.TrustHostAsync(new KnownHost("10.0.0.5", 22, "ssh-ed25519", "SHA256:x", DateTimeOffset.Now));
+
+        await NewPasswordProfileAsync(app, "prod-ad");
+
+        Assert.Single(app.Vault.KnownHosts);
+        Assert.Equal(HostKeyStatus.Trusted, app.Vault.VerifyHostKey("10.0.0.5", 22, "ssh-ed25519", "SHA256:x").Status);
+    }
+
+    [AvaloniaFact]
     public async Task KeyProfile_ValidatesPassphraseAndShowsFingerprint()
     {
         await using var app = await ShellHarness.StartAsync();

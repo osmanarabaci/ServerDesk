@@ -4,14 +4,17 @@ using ServerDesk.Core.Vault;
 
 namespace ServerDesk.Infrastructure.Vault;
 
-/// <summary>JSON shape of the decrypted vault body (schema 1).</summary>
-internal sealed record VaultPayload(int Schema, IReadOnlyList<VaultCredential> Credentials)
+/// <summary>
+/// JSON shape of the decrypted vault body. Schema 2 added <c>knownHosts</c>; schema 1 bodies still
+/// read (no known hosts) and are written back as schema 2.
+/// </summary>
+internal sealed record VaultPayload(int Schema, IReadOnlyList<VaultCredential> Credentials, IReadOnlyList<KnownHost>? KnownHosts)
 {
-    public const int CurrentSchema = 1;
+    public const int CurrentSchema = 2;
 
     public static byte[] Serialize(VaultContents contents) =>
         JsonSerializer.SerializeToUtf8Bytes(
-            new VaultPayload(CurrentSchema, contents.Credentials), VaultPayloadJsonContext.Default.VaultPayload);
+            new VaultPayload(CurrentSchema, contents.Credentials, contents.KnownHosts), VaultPayloadJsonContext.Default.VaultPayload);
 
     public static VaultContents Deserialize(ReadOnlySpan<byte> json)
     {
@@ -27,10 +30,10 @@ internal sealed record VaultPayload(int Schema, IReadOnlyList<VaultCredential> C
 
         if (payload is null)
             throw new VaultCorruptedException("Kasa içeriği boş.");
-        if (payload.Schema != CurrentSchema)
+        if (payload.Schema is < 1 or > CurrentSchema)
             throw new VaultFormatException($"Kasa içerik şeması {payload.Schema} desteklenmiyor.");
 
-        return new VaultContents(payload.Credentials ?? []);
+        return new VaultContents(payload.Credentials ?? [], payload.KnownHosts ?? []);
     }
 }
 

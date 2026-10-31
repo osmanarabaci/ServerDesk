@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <AvaloniaResource Include="Assets/**" Exclude="Assets/**/*.md" />
+    <None Remove="Terminal/web/**" />
     <InternalsVisibleTo Include="ServerDesk.App.Tests" />
   </ItemGroup>
   <ItemGroup>
@@ -19,6 +20,25 @@
     <PackageReference Include="Avalonia.Desktop" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
     <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Avalonia.Controls.WebView" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
   </ItemGroup>
+
+  <!-- Terminal: xterm.js pinned by Terminal/web/package-lock.json, inlined from embedded resources (no network). -->
+  <PropertyGroup>
+    <XtermDir>Terminal/web/node_modules/@xterm</XtermDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Terminal/web/index.html" LogicalName="terminal/index.html" />
+    <EmbeddedResource Include="Terminal/web/terminal.js" LogicalName="terminal/terminal.js" />
+    <EmbeddedResource Include="$(XtermDir)/xterm/css/xterm.css" LogicalName="terminal/xterm.css" />
+    <EmbeddedResource Include="$(XtermDir)/xterm/lib/xterm.js" LogicalName="terminal/xterm.js" />
+    <EmbeddedResource Include="$(XtermDir)/addon-fit/lib/addon-fit.js" LogicalName="terminal/addon-fit.js" />
+    <EmbeddedResource Include="$(XtermDir)/addon-unicode11/lib/addon-unicode11.js" LogicalName="terminal/addon-unicode11.js" />
+    <EmbeddedResource Include="$(XtermDir)/addon-webgl/lib/addon-webgl.js" LogicalName="terminal/addon-webgl.js" />
+  </ItemGroup>
+  <Target Name="EnsureXtermAssets" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(XtermDir)/xterm/lib/xterm.js')"
+           Text="xterm.js assets missing. Run: npm ci --prefix src/ServerDesk.App/Terminal/web" />
+  </Target>
 </Project>

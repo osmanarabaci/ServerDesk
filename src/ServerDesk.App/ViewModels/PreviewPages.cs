@@ -48,12 +48,17 @@ public sealed partial class DashboardViewModel : PreviewPageViewModel
 {
     private readonly InventoryStore _store;
 
-    public DashboardViewModel(InventoryStore store, IShellNavigator navigator) : base("F3", navigator)
+    private readonly Func<int> _openSessions;
+
+    public DashboardViewModel(InventoryStore store, IShellNavigator navigator, Func<int>? openSessions = null) : base("F3", navigator)
     {
         ArgumentNullException.ThrowIfNull(store);
         _store = store;
-        _store.Changed += (_, _) => OnPropertyChanged(nameof(Metrics));
+        _openSessions = openSessions ?? (() => 0);
+        _store.Changed += (_, _) => Refresh();
     }
+
+    public void Refresh() => OnPropertyChanged(nameof(Metrics));
 
     public IReadOnlyList<Metric> Metrics
     {
@@ -68,7 +73,8 @@ public sealed partial class DashboardViewModel : PreviewPageViewModel
                 new("Çevrimiçi", "—", "Sağlık izleme F3’te", new SolidColorBrush(Color.Parse("#34C759")), Page.Servers),
                 new("Production", s.Servers.Count(x => x.Environment == ServerEnvironment.Production).ToString(System.Globalization.CultureInfo.CurrentCulture),
                     "Kritik komutlar onay ister", EnvironmentStyle.Production.Color, Page.Servers),
-                new("Açık oturum", "0", "Terminal F2’de", new SolidColorBrush(Color.Parse("#AF52DE")), Page.Terminal),
+                new("Açık oturum", _openSessions().ToString(System.Globalization.CultureInfo.CurrentCulture), "SSH · RDP F2’de",
+                    new SolidColorBrush(Color.Parse("#AF52DE")), Page.Terminal),
             ];
         }
     }
@@ -80,7 +86,6 @@ public sealed partial class DashboardViewModel : PreviewPageViewModel
     }
 }
 
-public sealed class TerminalViewModel(IShellNavigator navigator) : PreviewPageViewModel("F2", navigator);
 
 public sealed partial class SftpViewModel : PreviewPageViewModel
 {

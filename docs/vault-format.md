@@ -52,11 +52,11 @@ body        = AES-256-GCM(key = DEK, nonce = body_nonce, plaintext = payload, aa
 
 ## Payload
 
-UTF-8 JSON:
+UTF-8 JSON (schema 2):
 
 ```json
 {
-  "schema": 1,
+  "schema": 2,
   "credentials": [
     {
       "id": "0b9c…",
@@ -69,12 +69,29 @@ UTF-8 JSON:
       "createdAt": "2026-10-31T14:00:00+00:00",
       "updatedAt": "2026-10-31T14:00:00+00:00"
     }
+  ],
+  "knownHosts": [
+    {
+      "host": "10.0.0.244",
+      "port": 22,
+      "algorithm": "ssh-ed25519",
+      "fingerprint": "SHA256:…",
+      "trustedAt": "2026-10-31T14:00:00+00:00"
+    }
   ]
 }
 ```
 
 `kind` is `password` or `sshKey`. `schema` versions the payload independently of
 `format_version`, so either can migrate on its own.
+
+| Schema | Change |
+|---:|---|
+| 1 | credentials |
+| 2 | + `knownHosts`: SSH host keys trusted on first use, keyed by host (lower-case), port and algorithm |
+
+Readers accept schema 1 and 2; schema 1 reads as having no known hosts and is written back as 2.
+A newer schema is rejected, so an older build never rewrites (and drops) data it does not know.
 
 ## Reading rules
 
@@ -86,7 +103,7 @@ UTF-8 JSON:
 | File shorter than header + nonce + tag, or larger than 64 MiB | corrupted (`VaultCorruptedException`) |
 | `wrapped_dek` fails authentication | wrong password **or** tampered header — indistinguishable by design (`VaultPasswordException`) |
 | `body` fails authentication, or payload is not valid JSON | corrupted (`VaultCorruptedException`); the backup can be opened |
-| Unknown `schema` | unsupported (`VaultFormatException`) |
+| `schema` newer than this build knows (above 2) | unsupported (`VaultFormatException`) |
 
 ## Writing rules
 

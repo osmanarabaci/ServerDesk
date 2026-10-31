@@ -167,6 +167,8 @@
           <DataTemplate DataType="vm:ServerEditorViewModel"><views:ServerEditorSheet /></DataTemplate>
           <DataTemplate DataType="vm:QuickConnectViewModel"><views:QuickConnectSheet /></DataTemplate>
           <DataTemplate DataType="vm:CredentialsViewModel"><views:CredentialsSheet /></DataTemplate>
+          <DataTemplate DataType="vm:HostKeyPromptViewModel"><views:HostKeyPromptSheet /></DataTemplate>
+          <DataTemplate DataType="vm:CredentialPromptViewModel"><views:CredentialPromptSheet /></DataTemplate>
         </ContentControl.DataTemplates>
       </ContentControl>
     </Grid>

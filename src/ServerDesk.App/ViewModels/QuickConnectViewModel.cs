@@ -16,8 +16,10 @@ public sealed partial class QuickConnectViewModel : ObservableObject
     private readonly Action _close;
 
     public QuickConnectViewModel(Action<Server> saveToInventory, Action<string> toast, Action close,
-        IReadOnlyList<CredentialOption>? profiles = null, Func<Guid, string?>? profileUser = null)
+        IReadOnlyList<CredentialOption>? profiles = null, Func<Guid, string?>? profileUser = null,
+        Func<Server, string?, Task>? connect = null)
     {
+        _connect = connect;
         Profiles = profiles ?? [];
         _profileUser = profileUser ?? (_ => null);
         _saveToInventory = saveToInventory;
@@ -27,6 +29,7 @@ public sealed partial class QuickConnectViewModel : ObservableObject
     }
 
     private readonly Func<Guid, string?> _profileUser;
+    private readonly Func<Server, string?, Task>? _connect;
 
     public IReadOnlyList<SegmentOption> Protocols { get; } = [new("ssh", "SSH"), new("rdp", "RDP")];
 
@@ -89,21 +92,33 @@ public sealed partial class QuickConnectViewModel : ObservableObject
         return true;
     }
 
-    [RelayCommand]
-    private void Connect()
+    /// <summary>An unsaved server for this target (Guid.Empty: not in the inventory).</summary>
+    private Server TargetServer(int port)
     {
-        if (TryTarget(out _)) _toast("SSH ve RDP oturumları F2’de gelecek. Hedefi şimdiden envantere kaydedebilirsiniz.");
+        var host = Host.Trim();
+        var now = DateTimeOffset.Now;
+        return new Server(Guid.Empty, host, host, ServerEnvironment.Unspecified,
+            EndpointProtocol == EndpointProtocol.Rdp ? ServerOs.Windows : ServerOs.Linux, null, false, null, [],
+            [new ServerEndpoint(Guid.NewGuid(), EndpointProtocol, port, Profile?.Id, null)], now, now);
+    }
+
+    [RelayCommand]
+    private async Task ConnectAsync()
+    {
+        if (!TryTarget(out var port)) return;
+        if (_connect is null)
+        {
+            _toast("Bağlantı şu an kullanılamıyor.");
+            return;
+        }
+        await _connect(TargetServer(port), string.IsNullOrWhiteSpace(User) ? null : User.Trim());
     }
 
     [RelayCommand]
     private void SaveToInventory()
     {
         if (!TryTarget(out var port)) return;
-        var host = Host.Trim();
-        var now = DateTimeOffset.Now;
-        _saveToInventory(new Server(Guid.Empty, "", host, ServerEnvironment.Unspecified,
-            EndpointProtocol == EndpointProtocol.Rdp ? ServerOs.Windows : ServerOs.Linux, null, false, null, [],
-            [new ServerEndpoint(Guid.NewGuid(), EndpointProtocol, port, Profile?.Id, null)], now, now));
+        _saveToInventory(TargetServer(port) with { Name = "" });
     }
 
     [RelayCommand]

@@ -46,4 +46,25 @@ public sealed class VaultCryptoTests
         Assert.False(VaultCrypto.TryDecrypt(wrongKey, nonce, ciphertext, tag, output, []));
         Assert.All(output, b => Assert.Equal(0, b));
     }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Payload_ReadsSupportedSchemas(int schema)
+    {
+        var json = System.Text.Encoding.UTF8.GetBytes($$"""{"schema":{{schema}},"credentials":[]}""");
+
+        var contents = VaultPayload.Deserialize(json);
+
+        Assert.Empty(contents.Credentials);
+        Assert.Empty(contents.KnownHosts);
+    }
+
+    [Fact]
+    public void Payload_RejectsNewerSchema()
+    {
+        var json = """{"schema":3,"credentials":[],"knownHosts":[]}"""u8.ToArray();
+
+        Assert.Throws<VaultFormatException>(() => VaultPayload.Deserialize(json));
+    }
 }

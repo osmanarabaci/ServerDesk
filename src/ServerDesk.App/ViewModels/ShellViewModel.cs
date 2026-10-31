@@ -51,8 +51,18 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator
 
         Lock = new LockViewModel(vault);
         Servers = new ServersViewModel(store, this, vault);
-        Dashboard = new DashboardViewModel(store, this);
         Terminal = new TerminalViewModel(this);
+        PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(HasSheet) or nameof(IsLocked))
+                Terminal.IsObscured = HasSheet || IsLocked;
+        };
+        Dashboard = new DashboardViewModel(store, this, () => Terminal.OpenCount);
+        Terminal.Sessions.CollectionChanged += (_, _) =>
+        {
+            UpdateTitle();
+            Dashboard.Refresh();
+        };
         Sftp = new SftpViewModel(store, this);
         Databases = new DatabasesViewModel(store, this);
         Containers = new ContainersViewModel(this);
@@ -77,6 +87,11 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator
     public DashboardViewModel Dashboard { get; }
 
     public TerminalViewModel Terminal { get; }
+
+    /// <summary>Connection prompts (host key, one-time login) take precedence over other sheets.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSheet), nameof(ActiveSheet))]
+    public partial object? Prompt { get; private set; }
 
     public SftpViewModel Sftp { get; }
 
@@ -151,7 +166,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator
     [NotifyPropertyChangedFor(nameof(HasSheet), nameof(ActiveSheet))]
     public partial CredentialsViewModel? CredentialsSheet { get; private set; }
 
-    public object? ActiveSheet => (object?)Editor ?? (object?)QuickConnectSheet ?? CredentialsSheet;
+    public object? ActiveSheet => Prompt ?? (object?)Editor ?? (object?)QuickConnectSheet ?? CredentialsSheet;
 
     /// <summary>Set by the window: opens a file picker and returns the chosen key file's text.</summary>
     public Func<Task<string?>> KeyFilePicker { get; set; } = () => Task.FromResult<string?>(null);
@@ -279,11 +294,11 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator
     {
         (Title, Subtitle) = CurrentPage switch
         {
-            Page.Dashboard => ("Dashboard", $"{_store.Snapshot.Servers.Count} sunucu · 0 açık oturum"),
+            Page.Dashboard => ("Dashboard", $"{_store.Snapshot.Servers.Count} sunucu · {Terminal.OpenCount} açık oturum"),
             Page.Servers => ("Sunucular", Servers.HasGroupFilter ? $"Grup: {Servers.GroupFilterLabel}" : "Envanter"),
             Page.Detail when CurrentContent is ServerDetailViewModel { Row: { } row } =>
                 (row.Name, $"{row.Environment.Name} · {row.GroupText}"),
-            Page.Terminal => ("Terminal", "Açık oturum yok"),
+            Page.Terminal => ("Terminal", Terminal.OpenCount == 0 ? "Açık oturum yok" : $"{Terminal.OpenCount} açık oturum"),
             Page.Sftp => ("SFTP", "Dosya aktarımı"),
             Page.Databases => ("Databases", "MSSQL · PostgreSQL · MySQL"),
             Page.Containers => ("Containers", "Kubernetes · Docker"),
@@ -372,7 +387,97 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator
             ShowToast,
             () => QuickConnectSheet = null,
             CredentialOptions(),
-            id => _vault.Find(id)?.Username);
+            id => _vault.Find(id)?.Username,
+            async (server, user) =>
+            {
+                QuickConnectSheet = null;
+                await ConnectAsync(server, server.Endpoints[0], user);
+            });
+    }
+
+    public Task ConnectAsync(Server server, ServerEndpoint? endpoint = null) => ConnectAsync(server, endpoint, userOverride: null);
+
+    /// <summary>
+    /// Opens an SSH tab: credentials from the endpoint's vault profile, a one-time prompt for anything
+    /// missing, and the host key checked against the vault (see <see cref="VerifyHostKeyAsync"/>).
+    /// </summary>
+    private async Task ConnectAsync(Server server, ServerEndpoint? endpoint, string? userOverride)
+    {
+        ArgumentNullException.ThrowIfNull(server);
+        endpoint ??= server.Endpoints.FirstOrDefault(e => e.Protocol == EndpointProtocol.Ssh) ?? (server.Endpoints.Count > 0 ? server.Endpoints[0] : null);
+        if (endpoint is null)
+        {
+            ShowToast($"{server.Name} için bağlantı tanımlı değil.");
+            return;
+        }
+        if (endpoint.Protocol != EndpointProtocol.Ssh)
+        {
+            ShowToast($"{Presentation.OsText.ProtocolName(endpoint.Protocol)} bağlantısı sonraki adımda gelecek.");
+            return;
+        }
+
+        var credential = endpoint.CredentialId is { } id ? _vault.Find(id) : null;
+        var user = userOverride ?? credential?.Username;
+        var password = credential?.Password;
+        var key = credential?.Kind == Core.Vault.CredentialKind.SshKey ? credential.PrivateKey : null;
+        var needPassword = key is null && string.IsNullOrEmpty(password);
+        if (needPassword || string.IsNullOrEmpty(user))
+        {
+            var address = endpoint.Port == 22 ? server.Host : $"{server.Host}:{endpoint.Port}";
+            var prompt = new CredentialPromptViewModel(address, user, needPassword);
+            Editor = null;
+            Prompt = prompt;
+            var answer = await prompt.Result;
+            Prompt = null;
+            if (answer is not { } login) return;
+            user = login.User;
+            if (needPassword) password = login.Password;
+        }
+
+        var auth = key is not null
+            ? new Infrastructure.Ssh.SshAuth(null, key, credential!.Passphrase)
+            : new Infrastructure.Ssh.SshAuth(password, null, null);
+        var isSaved = server.Id != Guid.Empty;
+        var session = new TerminalSessionViewModel(isSaved ? server.Name : server.Host, server.Environment, isSaved,
+            new Infrastructure.Ssh.SshTarget(server.Host, endpoint.Port, user!), auth, VerifyHostKeyAsync, SaveSessionToInventory);
+        Terminal.Open(session);
+        Go(Page.Terminal);
+    }
+
+    /// <summary>
+    /// Called by SSH.NET on a background thread during key exchange. Known keys pass; unknown or
+    /// changed keys ask the user on the UI thread, and trusted ones are written to the vault.
+    /// </summary>
+    private Task<bool> VerifyHostKeyAsync(Infrastructure.Ssh.SshHostKey key) =>
+        Dispatcher.UIThread.InvokeAsync(async () =>
+        {
+            var verdict = _vault.VerifyHostKey(key.Host, key.Port, key.Algorithm, key.Fingerprint);
+            if (verdict.Status == Core.Vault.HostKeyStatus.Trusted) return true;
+
+            var prompt = new HostKeyPromptViewModel(key, verdict);
+            Prompt = prompt;
+            var trusted = await prompt.Result;
+            Prompt = null;
+            if (!trusted) return false;
+            try
+            {
+                await _vault.TrustHostAsync(new Core.Vault.KnownHost(key.Host, key.Port, key.Algorithm, key.Fingerprint, DateTimeOffset.Now));
+                return true;
+            }
+            catch (InvalidOperationException)
+            {
+                ShowToast("Kasa kilitli; host key kaydedilemedi.");
+                return false;
+            }
+        });
+
+    private void SaveSessionToInventory(TerminalSessionViewModel session)
+    {
+        var now = DateTimeOffset.Now;
+        var template = new Server(Guid.Empty, "", session.Target.Host, ServerEnvironment.Unspecified, ServerOs.Linux, null, false, null, [],
+            [new ServerEndpoint(Guid.NewGuid(), EndpointProtocol.Ssh, session.Target.Port, null, null)], now, now);
+        OpenEditor(null, template);
+        session.IsSaveOffered = false;
     }
 
     [RelayCommand]
@@ -388,6 +493,16 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator
     [RelayCommand]
     private void Dismiss()
     {
+        // Prompts must be answered (Esc rejects them) so a pending connection never hangs.
+        switch (Prompt)
+        {
+            case HostKeyPromptViewModel hostKey:
+                hostKey.RejectCommand.Execute(null);
+                return;
+            case CredentialPromptViewModel login:
+                login.CancelCommand.Execute(null);
+                return;
+        }
         Editor = null;
         QuickConnectSheet = null;
         CredentialsSheet = null;

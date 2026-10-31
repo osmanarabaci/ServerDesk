@@ -25,6 +25,7 @@ public sealed class KnownVaultTests
 
         Assert.Equal(Guid.Parse("04ec9e44-c3e7-4365-b04e-99b7426612da"), session.VaultId);
         Assert.Equal(VaultKdfParameters.Minimum, session.Kdf);
+        Assert.Empty(session.Contents.KnownHosts); // schema 1 fixture: no known hosts yet
         var at = new DateTimeOffset(2026, 10, 31, 12, 0, 0, TimeSpan.Zero);
         Assert.Equal(
             [
@@ -40,5 +41,21 @@ public sealed class KnownVaultTests
     public void KnownVault_RejectsWrongPassword()
     {
         Assert.Throws<VaultPasswordException>(() => VaultFile.Open(FixturePath, "doğru at pil zımba!"));
+    }
+
+    [Fact]
+    public void KnownVault_Schema1_IsUpgradedToSchema2OnSave()
+    {
+        using var temp = new TempDirectory();
+        var path = temp.File("known.sdvault");
+        File.Copy(FixturePath, path);
+        var host = new KnownHost("10.0.0.244", 22, "ssh-ed25519", "SHA256:abc", DateTimeOffset.UnixEpoch);
+
+        using (var session = VaultFile.Open(path, KnownPassword))
+            session.Save(session.Contents with { KnownHosts = [host] });
+
+        using var reopened = VaultFile.Open(path, KnownPassword);
+        Assert.Equal([host], reopened.Contents.KnownHosts);
+        Assert.Equal(2, reopened.Contents.Credentials.Count);
     }
 }

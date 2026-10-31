@@ -7,7 +7,7 @@ using ServerDesk.Core.Inventory;
 
 namespace ServerDesk.App.ViewModels;
 
-public sealed record EndpointRow(string Icon, string Label, string Detail);
+public sealed record EndpointRow(string Icon, string Label, string Detail, ServerEndpoint? Endpoint);
 
 /// <summary>Server detail page: header, connections, health (F3), services (F3) and the record card.</summary>
 public sealed partial class ServerDetailViewModel : ObservableObject
@@ -41,11 +41,11 @@ public sealed partial class ServerDetailViewModel : ObservableObject
 
     public IReadOnlyList<EndpointRow> Connections => Row is null ? [] : Row.Server.Endpoints.Select(e => e.Protocol switch
     {
-        EndpointProtocol.Ssh => new EndpointRow("terminal", "SSH Terminal", $"Port {e.Port} · {Credential(e)}"),
-        EndpointProtocol.Rdp => new EndpointRow("desktop_windows", "Uzak Masaüstü (RDP)", $"Port {e.Port} · {Credential(e)}"),
-        var p => new EndpointRow("database", OsText.ProtocolName(p), $"Port {e.Port} · {Credential(e)}"),
+        EndpointProtocol.Ssh => new EndpointRow("terminal", "SSH Terminal", $"Port {e.Port} · {Credential(e)}", e),
+        EndpointProtocol.Rdp => new EndpointRow("desktop_windows", "Uzak Masaüstü (RDP)", $"Port {e.Port} · {Credential(e)}", e),
+        var p => new EndpointRow("database", OsText.ProtocolName(p), $"Port {e.Port} · {Credential(e)}", e),
     }).Concat(Row.Server.Endpoints.Any(e => e.Protocol == EndpointProtocol.Ssh)
-        ? [new EndpointRow("folder_open", "SFTP", "SSH bağlantısı üzerinden")]
+        ? [new EndpointRow("folder_open", "SFTP", "SSH bağlantısı üzerinden", null)]
         : []).ToList();
 
     public IReadOnlyList<InfoPair> Record => Row is null ? [] :
@@ -82,5 +82,18 @@ public sealed partial class ServerDetailViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void Connect() => _navigator.ShowToast("Bağlantılar F2'de (SSH, RDP ve Workspace) eklenecek.");
+    private async Task ConnectAsync()
+    {
+        if (Row is not null) await _navigator.ConnectAsync(Row.Server, Row.PrimaryEndpoint);
+    }
+
+    [RelayCommand]
+    private async Task OpenEndpointAsync(EndpointRow? row)
+    {
+        if (Row is null || row is null) return;
+        if (row.Endpoint is null)
+            _navigator.ShowToast("SFTP F3 fazında gelecek.");
+        else
+            await _navigator.ConnectAsync(Row.Server, row.Endpoint);
+    }
 }

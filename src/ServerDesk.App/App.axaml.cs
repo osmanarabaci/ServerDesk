@@ -23,13 +23,13 @@ public sealed partial class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
-        _services = BuildServices();
-
-        var logger = _services.GetRequiredService<ILogger<App>>();
-        Log.Starting(logger, RuntimeInformation.OSDescription, RuntimeInformation.OSArchitecture);
-
+        // Only the real desktop app touches user data; headless UI tests build their own services.
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            _services = BuildServices();
+            var logger = _services.GetRequiredService<ILogger<App>>();
+            Log.Starting(logger, RuntimeInformation.OSDescription, RuntimeInformation.OSArchitecture);
+
             // Schema first: the inventory loads right after the window opens.
             _services.GetRequiredService<SqliteDatabase>().MigrateAsync().GetAwaiter().GetResult();
 
@@ -37,10 +37,11 @@ public sealed partial class App : Application
             shell.IsDark = ActualThemeVariant == ThemeVariant.Dark;
             desktop.MainWindow = new MainWindow { DataContext = shell };
             desktop.MainWindow.Opened += async (_, _) => await shell.InitializeAsync();
+            var services = _services;
             desktop.Exit += (_, _) =>
             {
                 Log.Exiting(logger);
-                _services.Dispose();
+                services.Dispose();
             };
         }
 

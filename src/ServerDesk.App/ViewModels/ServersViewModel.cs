@@ -141,9 +141,9 @@ public sealed partial class ServersViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void Connect(ServerRowViewModel? row)
+    private async Task ConnectAsync(ServerRowViewModel? row)
     {
-        if (row is not null) _navigator.ShowToast("Bağlantılar F2'de (SSH, RDP ve Workspace) eklenecek.");
+        if (row is not null) await _navigator.ConnectAsync(row.Server, row.PrimaryEndpoint);
     }
 
     [RelayCommand]

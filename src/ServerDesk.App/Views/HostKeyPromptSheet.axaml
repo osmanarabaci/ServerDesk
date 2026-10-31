@@ -1,0 +1,41 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ServerDesk.App.ViewModels"
+             x:Class="ServerDesk.App.Views.HostKeyPromptSheet"
+             x:DataType="vm:HostKeyPromptViewModel">
+  <!-- Same language as the design's confirmOpen sheet (warning icon, mono block, two buttons). -->
+  <Border Classes="sheet" Width="500">
+    <StackPanel Spacing="12">
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+        <Border Width="44" Height="44" CornerRadius="10" Background="#24FF3B30" IsVisible="{Binding IsChanged}">
+          <TextBlock Classes="icon filled" Text="warning" FontSize="26" Foreground="{StaticResource DangerBrush}" />
+        </Border>
+        <Border Width="44" Height="44" CornerRadius="10" Background="{DynamicResource AccentSoftBrush}" IsVisible="{Binding !IsChanged}">
+          <TextBlock Classes="icon" Text="key" FontSize="26" Foreground="{DynamicResource AccentBrush}" />
+        </Border>
+        <StackPanel Grid.Column="1" Spacing="4">
+          <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="Bold" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding Description}" FontSize="12.5" Classes="secondary" TextWrapping="Wrap" LineHeight="18" />
+        </StackPanel>
+      </Grid>
+
+      <Border CornerRadius="7" Padding="12,10" Background="{StaticResource TerminalBrush}">
+        <StackPanel Spacing="4">
+          <TextBlock Classes="mono" FontSize="12" Foreground="{StaticResource TerminalDimBrush}" IsVisible="{Binding IsChanged}">
+            <Run Text="Önceki  " /><Run Text="{Binding PreviousFingerprint}" /><Run Text="  (" /><Run Text="{Binding PreviousTrustedAt}" /><Run Text=")" />
+          </TextBlock>
+          <TextBlock Classes="mono" FontSize="12.5" Foreground="#FFB547" TextWrapping="Wrap">
+            <Run Text="{Binding Key.Algorithm}" /><Run Text="  " /><Run Text="{Binding Key.Fingerprint}" />
+          </TextBlock>
+        </StackPanel>
+      </Border>
+
+      <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+        <Button Classes="ctl" Height="26" Padding="14,0" FontSize="12.5" Content="Bağlanma" Command="{Binding RejectCommand}" IsDefault="{Binding IsChanged}" />
+        <Button Classes="accent" Height="26" Padding="16,0" Content="{Binding TrustLabel}" Command="{Binding TrustCommand}" IsVisible="{Binding !IsChanged}" IsDefault="True" />
+        <Button Height="26" Padding="16,0" FontSize="12.5" FontWeight="SemiBold" Background="{StaticResource DangerBrush}" Foreground="White"
+                Content="{Binding TrustLabel}" Command="{Binding TrustCommand}" IsVisible="{Binding IsChanged}" />
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</UserControl>
