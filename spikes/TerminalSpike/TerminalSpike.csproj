@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- F0 spike: xterm.js in Avalonia NativeWebView over SSH.NET. Not part of ServerDesk.slnx. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>TerminalSpike</RootNamespace>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <!-- Spike code: keep the compiler strict, skip the style analyzers. -->
+    <AnalysisLevel>latest-minimum</AnalysisLevel>
+    <XtermDir>web/node_modules/@xterm</XtermDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="Avalonia.Controls.WebView" />
+    <PackageReference Include="SSH.NET" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="web/index.html" LogicalName="web/index.html" />
+    <EmbeddedResource Include="web/terminal.js" LogicalName="web/terminal.js" />
+    <EmbeddedResource Include="$(XtermDir)/xterm/css/xterm.css" LogicalName="web/xterm.css" />
+    <EmbeddedResource Include="$(XtermDir)/xterm/lib/xterm.js" LogicalName="web/xterm.js" />
+    <EmbeddedResource Include="$(XtermDir)/addon-fit/lib/addon-fit.js" LogicalName="web/addon-fit.js" />
+    <EmbeddedResource Include="$(XtermDir)/addon-unicode11/lib/addon-unicode11.js" LogicalName="web/addon-unicode11.js" />
+    <EmbeddedResource Include="$(XtermDir)/addon-webgl/lib/addon-webgl.js" LogicalName="web/addon-webgl.js" />
+  </ItemGroup>
+  <Target Name="EnsureXtermAssets" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(XtermDir)/xterm/lib/xterm.js')"
+           Text="xterm.js assets missing. Run: npm ci --prefix spikes/TerminalSpike/web" />
+  </Target>
+</Project>

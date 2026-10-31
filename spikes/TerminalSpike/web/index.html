@@ -1,0 +1,22 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <!-- Assets are inlined by TerminalPage.Build; the page never loads anything from the network. -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:;">
+  <style>/*XTERM_CSS*/</style>
+  <style>
+    html, body { margin: 0; height: 100%; background: #1e1e1e; overflow: hidden; }
+    #terminal { position: absolute; inset: 6px; }
+  </style>
+</head>
+<body>
+  <div id="terminal"></div>
+  <script>/*XTERM_JS*/</script>
+  <script>/*ADDON_FIT_JS*/</script>
+  <script>/*ADDON_UNICODE11_JS*/</script>
+  <script>/*ADDON_WEBGL_JS*/</script>
+  <script>/*TERMINAL_JS*/</script>
+</body>
+</html>
