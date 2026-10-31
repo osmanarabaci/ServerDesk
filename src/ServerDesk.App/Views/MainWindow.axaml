@@ -1,0 +1,32 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:ServerDesk.App.ViewModels"
+        x:Class="ServerDesk.App.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="ServerDesk"
+        Width="1280" Height="800"
+        MinWidth="900" MinHeight="560"
+        WindowStartupLocation="CenterScreen">
+  <Grid ColumnDefinitions="220,*">
+    <Border Grid.Column="0" Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
+      <DockPanel Margin="12">
+        <TextBlock DockPanel.Dock="Top" Text="ServerDesk" FontSize="20" FontWeight="SemiBold" Margin="8,4,8,16" />
+        <TextBlock DockPanel.Dock="Bottom" Text="{Binding DataRoot}" FontSize="11" Opacity="0.6"
+                   TextWrapping="Wrap" Margin="8,0" />
+        <ListBox ItemsSource="{Binding NavigationItems}" SelectedItem="{Binding SelectedItem}"
+                 Background="Transparent">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:NavigationItem">
+              <TextBlock Text="{Binding Title}" />
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Border>
+
+    <StackPanel Grid.Column="1" Margin="32" Spacing="8">
+      <TextBlock Text="{Binding SelectedItem.Title}" FontSize="28" FontWeight="SemiBold" />
+      <TextBlock Text="Bu modül sonraki fazlarda geliştirilecek." Opacity="0.7" />
+    </StackPanel>
+  </Grid>
+</Window>
