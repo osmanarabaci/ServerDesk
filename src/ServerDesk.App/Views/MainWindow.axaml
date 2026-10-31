@@ -251,6 +251,7 @@
           <DataTemplate DataType="vm:CriticalConfirmViewModel"><views:CriticalConfirmSheet /></DataTemplate>
           <DataTemplate DataType="vm:NamePromptViewModel"><views:NamePromptSheet /></DataTemplate>
           <DataTemplate DataType="vm:ConflictPromptViewModel"><views:ConflictPromptSheet /></DataTemplate>
+          <DataTemplate DataType="vm:ShortcutsViewModel"><views:ShortcutsSheet /></DataTemplate>
         </ContentControl.DataTemplates>
       </ContentControl>
     </Grid>

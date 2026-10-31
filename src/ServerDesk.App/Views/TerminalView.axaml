@@ -41,7 +41,7 @@
               BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.5">
         <DockPanel>
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-            <ToggleButton Classes="split" IsChecked="{Binding IsSplit}" ToolTip.Tip="Bölünmüş görünüm">
+            <ToggleButton Classes="split" IsChecked="{Binding IsSplit}" ToolTip.Tip="Bölünmüş görünüm (⌘D)">
               <StackPanel Orientation="Horizontal" Spacing="5">
                 <TextBlock Classes="icon" Text="splitscreen_right" FontSize="16" Foreground="{Binding $parent[ToggleButton].Foreground}" />
                 <TextBlock Text="Böl" VerticalAlignment="Center" />
@@ -81,7 +81,7 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <Button Classes="ghost" Width="28" Height="28" Command="{Binding NewConnectionCommand}" ToolTip.Tip="Yeni bağlantı">
+            <Button Classes="ghost" Width="28" Height="28" Command="{Binding NewConnectionCommand}" ToolTip.Tip="Yeni bağlantı (⌘K) · aynı sunucuya yeni sekme: ⌘T">
               <TextBlock Classes="icon" Text="add" FontSize="18" />
             </Button>
           </StackPanel>

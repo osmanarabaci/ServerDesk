@@ -499,6 +499,55 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
         }
     }
 
+    // --- Keyboard ------------------------------------------------------------------------------
+
+    /// <summary>⌘/: the shortcut list.</summary>
+    public Task ShowShortcutsAsync() => PromptAsync(new ShortcutsViewModel(OperatingSystem.IsMacOS()));
+
+    /// <summary>⌘W: closes the active terminal tab after a confirmation (the user's choice: always ask).</summary>
+    public async Task CloseActiveTabAsync()
+    {
+        if (CurrentPage != Page.Terminal || Terminal.Active is not { } session) return;
+        if (!await PromptAsync(new CriticalConfirmViewModel(session.Title, $"“{session.Title}” oturumu kapatılsın mı?", session.Title,
+                "Kapat", requireTyping: false, lead: "Bağlantı kesilir; terminalde çalışan komutlar sonlanabilir.")))
+            return;
+        if (Terminal.Sessions.Contains(session)) Terminal.CloseCommand.Execute(session);
+    }
+
+    /// <summary>⌘T: another tab to the active tab's server and endpoint; Quick Connect when there is none.</summary>
+    public async Task NewTabAsync()
+    {
+        if (CurrentPage == Page.Terminal && Terminal.Active is { } session && _store.Find(session.ServerId) is { } server)
+        {
+            await ConnectAsync(server, server.Endpoints.FirstOrDefault(e => e.Id == session.EndpointId));
+            return;
+        }
+        QuickConnect();
+    }
+
+    /// <summary>Ctrl+Tab / ⌘⇧]: the next (or previous) terminal tab, wrapping around.</summary>
+    public void SelectTab(int step)
+    {
+        if (CurrentPage != Page.Terminal || Terminal.Sessions.Count < 2) return;
+        var index = Terminal.Active is { } active ? Terminal.Sessions.IndexOf(active) : 0;
+        var count = Terminal.Sessions.Count;
+        Terminal.Active = Terminal.Sessions[((index + step) % count + count) % count];
+    }
+
+    /// <summary>⌘D: side by side.</summary>
+    public void ToggleSplit()
+    {
+        if (CurrentPage == Page.Terminal && Terminal.Sessions.Count > 1) Terminal.ToggleSplitCommand.Execute(null);
+    }
+
+    /// <summary>F2: the selected group in the sidebar, else the selected server on the Servers page.</summary>
+    public Task RenameSelectionAsync(bool groupFocused)
+    {
+        if (groupFocused && SelectedGroup is { } group) return RenameGroupCommand.ExecuteAsync(group);
+        if (CurrentPage == Page.Servers && Servers.HasSingleSelection && Servers.SelectedRow is { } row) OpenEditor(row.Server);
+        return Task.CompletedTask;
+    }
+
     /// <summary>Containers › Docker on the server, connected.</summary>
     public void OpenDocker(Guid serverId)
     {

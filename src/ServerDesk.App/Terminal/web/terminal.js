@@ -1,6 +1,6 @@
 // Bridge between xterm.js and the host app.
 // Host -> page: window.sd.write(base64), window.sd.paste(text), window.sd.focus(), window.sd.fit()
-// Page -> host: invokeCSharpAction(JSON) with {t: 'ready'|'data'|'enter'|'lines'|'resize'|'copy'|'paste'|'renderer', ...}
+// Page -> host: invokeCSharpAction(JSON) with {t: 'ready'|'data'|'enter'|'lines'|'resize'|'copy'|'paste'|'shortcut'|'renderer', ...}
 //   'enter' replaces a plain Enter: {line} is the input read from the screen; the host sends '\r'
 //   once it has checked the line (critical commands on Production). 'lines' is input with line
 //   breaks (a paste), held back the same way.
@@ -52,10 +52,24 @@
   }
 
   // Clipboard goes through the host: embedded webviews do not reliably expose the system clipboard.
+  // App shortcuts typed while the terminal has focus go to the host window (it never sees keys
+  // the web view handles). On macOS that is ⌘ plus the key; elsewhere Ctrl+Shift plus the key, so
+  // Ctrl+W, Ctrl+K, Ctrl+D… stay with the shell.
+  const appKeys = new Set(['KeyK', 'KeyN', 'KeyF', 'KeyL', 'KeyT', 'KeyW', 'KeyD', 'BracketLeft', 'BracketRight',
+    'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7']);
   term.attachCustomKeyEventHandler((e) => {
     if (e.type !== 'keydown') return true;
-    const mod = navigator.platform.startsWith('Mac') ? e.metaKey : (e.ctrlKey && e.shiftKey);
+    const isMac = navigator.platform.startsWith('Mac');
+    const mod = isMac ? e.metaKey : (e.ctrlKey && e.shiftKey);
+    if (e.ctrlKey && e.key === 'Tab') {
+      send({ t: 'shortcut', code: 'Tab', key: 'Tab', shift: e.shiftKey, ctrl: true });
+      return false;
+    }
     if (!mod) return true;
+    if (appKeys.has(e.code) || e.key === '/') {
+      send({ t: 'shortcut', code: e.code, key: e.key, shift: isMac && e.shiftKey, ctrl: false });
+      return false;
+    }
     const key = e.key.toLowerCase();
     if (key === 'c' && term.hasSelection()) { send({ t: 'copy', text: term.getSelection() }); return false; }
     if (key === 'v') { send({ t: 'paste' }); return false; }

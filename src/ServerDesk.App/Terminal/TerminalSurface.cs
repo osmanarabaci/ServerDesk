@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Input.Platform;
 using ServerDesk.App.ViewModels;
 
@@ -72,7 +73,32 @@ public sealed class TerminalSurface : ContentControl, ITerminalSurface
             case "paste":
                 _ = PasteFromClipboardAsync();
                 break;
+            case "shortcut":
+                RunShortcut(msg);
+                break;
         }
+    }
+
+    /// <summary>An app shortcut typed in the terminal (see terminal.js): run as if the window had the key.</summary>
+    private void RunShortcut(JsonElement msg)
+    {
+        var code = msg.GetProperty("code").GetString() ?? "";
+        Key? key = code switch
+        {
+            "Tab" => Key.Tab,
+            "BracketLeft" => Key.OemOpenBrackets,
+            "BracketRight" => Key.OemCloseBrackets,
+            _ when code.StartsWith("Key", StringComparison.Ordinal) && code.Length == 4 => Key.A + (code[3] - 'A'),
+            _ when code.StartsWith("Digit", StringComparison.Ordinal) && code.Length == 6 => Key.D0 + (code[5] - '0'),
+            _ => null,
+        };
+        var symbol = msg.GetProperty("key").GetString();
+        if (key is null && symbol != "/") return;
+        var mods = msg.GetProperty("ctrl").GetBoolean()
+            ? KeyModifiers.Control
+            : OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+        if (msg.GetProperty("shift").GetBoolean()) mods |= KeyModifiers.Shift;
+        (TopLevel.GetTopLevel(this) as Views.MainWindow)?.TryShortcut(key ?? Key.None, symbol, mods);
     }
 
     private async Task PasteFromClipboardAsync()

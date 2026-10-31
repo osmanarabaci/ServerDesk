@@ -34,6 +34,13 @@ public sealed partial class SftpView : UserControl
             DragDrop.AddDragOverHandler(list, OnDragOver);
             DragDrop.AddDropHandler(list, OnDrop);
         }
+        RemoteList.KeyDown += (_, e) =>
+        {
+            // F2 renames the selected remote entry (as its context menu does).
+            if (e.Key != Key.F2 || e.KeyModifiers != KeyModifiers.None || ViewModel is not { } vm || RemoteList.SelectedItem is not FileRow row) return;
+            vm.RenameRemoteCommand.Execute(row);
+            e.Handled = true;
+        };
     }
 
     private SftpViewModel? ViewModel => DataContext as SftpViewModel;

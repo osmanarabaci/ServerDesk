@@ -3,6 +3,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using ServerDesk.App.ViewModels;
+using Page = ServerDesk.App.ViewModels.Page;
 
 namespace ServerDesk.App.Views;
 
@@ -81,33 +82,69 @@ public sealed partial class MainWindow : Window
     {
         if (Shell is not { IsLocked: false } shell) return;
 
-        var command = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
-        var mods = e.KeyModifiers;
-
         if (e.Key == Key.Escape && shell.HasSheet)
         {
             shell.DismissCommand.Execute(null);
             e.Handled = true;
             return;
         }
-        if (!mods.HasFlag(command)) return;
-
-        if (e.Key == Key.K && mods.HasFlag(KeyModifiers.Shift))
-            shell.OpenCredentialsCommand.Execute(null);
-        else if (e.Key == Key.S && mods.HasFlag(KeyModifiers.Control) && mods.HasFlag(KeyModifiers.Meta))
-            shell.ToggleSidebarCommand.Execute(null);
-        else if (e.Key is >= Key.D1 and <= Key.D7)
-            shell.GoToCommand.Execute(shell.NavItems[e.Key - Key.D1].Page);
-        else if (e.Key == Key.K)
-            shell.QuickConnectCommand.Execute(null);
-        else if (e.Key == Key.L)
-            shell.LockNowCommand.Execute(null);
-        else if (e.Key == Key.N)
-            shell.AddServerCommand.Execute(null);
-        else if (e.Key == Key.F)
-            SearchBox.Focus();
-        else
+        if (e.Key == Key.F2 && e.KeyModifiers == KeyModifiers.None && !shell.HasSheet && shell.CurrentPage != Page.Sftp)
+        {
+            _ = shell.RenameSelectionAsync(groupFocused: GroupList.IsKeyboardFocusWithin);
+            e.Handled = true;
             return;
-        e.Handled = true;
+        }
+        if (TryShortcut(e.Key, e.KeySymbol, e.KeyModifiers)) e.Handled = true;
+    }
+
+    /// <summary>
+    /// The app's shortcuts; also called for keys the terminal (a web view with its own focus)
+    /// passes on. Returns whether the key was a shortcut.
+    /// </summary>
+    public bool TryShortcut(Key key, string? symbol, KeyModifiers mods)
+    {
+        if (Shell is not { IsLocked: false } shell) return false;
+        var command = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+
+        // Ctrl+Tab cycles terminal tabs on every platform (on macOS Control is not ⌘).
+        if (key == Key.Tab && mods.HasFlag(KeyModifiers.Control) && !shell.HasSheet)
+        {
+            shell.SelectTab(mods.HasFlag(KeyModifiers.Shift) ? -1 : 1);
+            return true;
+        }
+        if (!mods.HasFlag(command)) return false;
+
+        // By the typed character: "/" is Shift+7 on a Turkish keyboard.
+        if (symbol == "/")
+            _ = shell.ShowShortcutsAsync();
+        else if (shell.HasSheet)
+            return false; // the rest acts on the window behind an open sheet
+        else if (key == Key.K && mods.HasFlag(KeyModifiers.Shift))
+            shell.OpenCredentialsCommand.Execute(null);
+        else if (key == Key.S && mods.HasFlag(KeyModifiers.Control) && mods.HasFlag(KeyModifiers.Meta))
+            shell.ToggleSidebarCommand.Execute(null);
+        else if (key == Key.OemCloseBrackets && mods.HasFlag(KeyModifiers.Shift))
+            shell.SelectTab(1);
+        else if (key == Key.OemOpenBrackets && mods.HasFlag(KeyModifiers.Shift))
+            shell.SelectTab(-1);
+        else if (key is >= Key.D1 and <= Key.D7)
+            shell.GoToCommand.Execute(shell.NavItems[key - Key.D1].Page);
+        else if (key == Key.K)
+            shell.QuickConnectCommand.Execute(null);
+        else if (key == Key.L)
+            shell.LockNowCommand.Execute(null);
+        else if (key == Key.N)
+            shell.AddServerCommand.Execute(null);
+        else if (key == Key.F)
+            SearchBox.Focus();
+        else if (key == Key.T)
+            _ = shell.NewTabAsync();
+        else if (key == Key.W)
+            _ = shell.CloseActiveTabAsync();
+        else if (key == Key.D)
+            shell.ToggleSplit();
+        else
+            return false;
+        return true;
     }
 }

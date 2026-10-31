@@ -40,9 +40,21 @@ public sealed partial class ServersView : UserControl
     private void OnSelectionChanged(object? sender, SelectionChangedEventArgs e) =>
         ViewModel?.SetSelectedRows(Rows.SelectedItems?.OfType<ServerRowViewModel>().ToList() ?? []);
 
-    /// <summary>⌫ (macOS) or Delete removes the selected servers after the confirmation.</summary>
+    /// <summary>
+    /// Enter opens the primary connection, ⌘Enter (Ctrl+Enter) the detail page; ⌫ (macOS) or Delete
+    /// removes the selected servers after the confirmation.
+    /// </summary>
     private void OnRowsKeyDown(object? sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Enter && ViewModel is { SelectedRow: { } row } list)
+        {
+            var command = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+            if (e.KeyModifiers == command) list.OpenDetailCommand.Execute(row);
+            else if (e.KeyModifiers == KeyModifiers.None) _ = list.ConnectCommand.ExecuteAsync(row);
+            else return;
+            e.Handled = true;
+            return;
+        }
         if (e.Key is not (Key.Delete or Key.Back) || e.KeyModifiers != KeyModifiers.None || ViewModel is not { } vm) return;
         if (vm.DeleteCommand.CanExecute(null)) vm.DeleteCommand.Execute(null);
         e.Handled = true;
