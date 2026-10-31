@@ -56,7 +56,14 @@ public sealed record Server(
 public sealed record InventorySnapshot(
     IReadOnlyList<ServerGroup> Groups,
     IReadOnlyList<Tag> Tags,
-    IReadOnlyList<Server> Servers);
+    IReadOnlyList<Server> Servers,
+    IReadOnlyList<Workspace> Workspaces)
+{
+    public InventorySnapshot(IReadOnlyList<ServerGroup> groups, IReadOnlyList<Tag> tags, IReadOnlyList<Server> servers)
+        : this(groups, tags, servers, [])
+    {
+    }
+}
 
 public static class EndpointDefaults
 {

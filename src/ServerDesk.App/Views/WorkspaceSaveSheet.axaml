@@ -1,0 +1,26 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ServerDesk.App.ViewModels"
+             x:Class="ServerDesk.App.Views.WorkspaceSaveSheet"
+             x:DataType="vm:WorkspaceSaveViewModel">
+  <Border Classes="sheet" Width="440">
+    <StackPanel Spacing="14">
+      <StackPanel Spacing="3">
+        <TextBlock Text="Workspace olarak kaydet" FontSize="15" FontWeight="Bold" />
+        <TextBlock Text="{Binding Summary}" FontSize="12" Classes="secondary" TextWrapping="Wrap" />
+      </StackPanel>
+      <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="9">
+        <TextBlock Classes="formlabel" Text="Ad" />
+        <TextBox Grid.Column="1" x:Name="NameBox" Classes="field" Text="{Binding Name}" PlaceholderText="örn. Ödeme olayı" />
+        <TextBlock Grid.Row="1" Classes="formlabel" Text="Açıklama" />
+        <TextBox Grid.Row="1" Grid.Column="1" Classes="field" Text="{Binding Description}" PlaceholderText="isteğe bağlı" />
+      </Grid>
+      <TextBlock Text="Bu adla bir workspace var; üzerine yazılacak." FontSize="12" Classes="secondary" Margin="122,0,0,0" IsVisible="{Binding ReplacesExisting}" />
+      <TextBlock Text="{Binding Error}" IsVisible="{Binding HasError}" FontSize="12" Foreground="{StaticResource DangerBrush}" Margin="122,0,0,0" TextWrapping="Wrap" />
+      <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+        <Button Classes="ctl" Height="26" Padding="14,0" FontSize="12.5" Content="Vazgeç" Command="{Binding CancelCommand}" />
+        <Button Classes="accent" Height="26" Padding="16,0" Content="Kaydet" Command="{Binding SaveCommand}" IsDefault="True" />
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</UserControl>

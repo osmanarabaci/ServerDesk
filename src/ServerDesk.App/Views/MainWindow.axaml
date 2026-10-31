@@ -82,7 +82,30 @@
 
             <StackPanel>
               <TextBlock Classes="section" Text="Workspace’ler" Margin="8,0,8,4" />
-              <TextBlock Text="Kayıtlı düzenler F2’de" FontSize="12" Classes="tertiary" Margin="8,2" />
+              <ItemsControl ItemsSource="{Binding Workspaces}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:WorkspaceListItem">
+                    <Button Classes="ghost" Height="26" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="8,0" Margin="0,0,0,1"
+                            Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).RestoreWorkspaceCommand}" CommandParameter="{Binding}"
+                            ToolTip.Tip="Workspace’i geri yükle">
+                      <Button.ContextMenu>
+                        <ContextMenu>
+                          <MenuItem Header="Geri yükle" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).RestoreWorkspaceCommand}" CommandParameter="{Binding}" />
+                          <MenuItem Header="Sil" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).DeleteWorkspaceCommand}" CommandParameter="{Binding}" />
+                        </ContextMenu>
+                      </Button.ContextMenu>
+                      <Grid ColumnDefinitions="26,*,Auto">
+                        <TextBlock Classes="icon secondary" Text="space_dashboard" FontSize="16" HorizontalAlignment="Left" />
+                        <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                   Foreground="{DynamicResource LabelBrush}" />
+                        <TextBlock Grid.Column="2" Text="{Binding Count}" FontSize="11" Classes="tertiary" VerticalAlignment="Center" />
+                      </Grid>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Text="Terminal’de oturumlar açıkken “Kaydet” ile oluşturun" FontSize="11.5" Classes="tertiary" Margin="8,2"
+                         TextWrapping="Wrap" IsVisible="{Binding !Workspaces.Count}" />
             </StackPanel>
 
             <StackPanel IsVisible="{Binding Groups.Count}">
@@ -148,6 +171,19 @@
 
       <ContentControl Grid.Row="1" Content="{Binding CurrentContent}" />
 
+      <!-- Last layout offer after unlocking -->
+      <Border Grid.Row="1" IsVisible="{Binding HasRestoreOffer}" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+              Margin="0,0,0,64" Padding="14,8" CornerRadius="10" Background="#EB28282C" BoxShadow="0 8 24 0 #40000000">
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <TextBlock Classes="icon" Text="space_dashboard" Foreground="#6CB6FF" />
+          <TextBlock Text="{Binding RestoreOffer}" Foreground="White" FontSize="12.5" VerticalAlignment="Center" />
+          <Button Height="24" Padding="10,0" CornerRadius="6" FontSize="12" Background="#0A84FF" Foreground="White" Content="Geri yükle"
+                  Command="{Binding RestoreLastLayoutCommand}" />
+          <Button Height="24" Padding="8,0" CornerRadius="6" FontSize="12" Background="Transparent" Foreground="#B9C6DC" Content="Kapat"
+                  Command="{Binding DismissRestoreOfferCommand}" />
+        </StackPanel>
+      </Border>
+
       <!-- Toast -->
       <Border Grid.Row="1" IsVisible="{Binding HasToast}" HorizontalAlignment="Center" VerticalAlignment="Bottom"
               Margin="0,0,0,22" Padding="14,9" CornerRadius="10" Background="#EB28282C" BoxShadow="0 8 24 0 #40000000">
@@ -169,6 +205,7 @@
           <DataTemplate DataType="vm:CredentialsViewModel"><views:CredentialsSheet /></DataTemplate>
           <DataTemplate DataType="vm:HostKeyPromptViewModel"><views:HostKeyPromptSheet /></DataTemplate>
           <DataTemplate DataType="vm:CredentialPromptViewModel"><views:CredentialPromptSheet /></DataTemplate>
+          <DataTemplate DataType="vm:WorkspaceSaveViewModel"><views:WorkspaceSaveSheet /></DataTemplate>
         </ContentControl.DataTemplates>
       </ContentControl>
     </Grid>

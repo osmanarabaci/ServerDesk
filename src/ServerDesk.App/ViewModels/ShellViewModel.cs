@@ -62,7 +62,10 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator
         {
             UpdateTitle();
             Dashboard.Refresh();
+            ScheduleLayoutSave();
         };
+        Terminal.LayoutChanged += (_, _) => ScheduleLayoutSave();
+        _layoutSaveTimer.Tick += async (_, _) => await SaveLastLayoutAsync();
         Sftp = new SftpViewModel(store, this);
         Databases = new DatabasesViewModel(store, this);
         Containers = new ContainersViewModel(this);
@@ -166,7 +169,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator
     [NotifyPropertyChangedFor(nameof(HasSheet), nameof(ActiveSheet))]
     public partial CredentialsViewModel? CredentialsSheet { get; private set; }
 
-    public object? ActiveSheet => Prompt ?? (object?)Editor ?? (object?)QuickConnectSheet ?? CredentialsSheet;
+    public object? ActiveSheet => Prompt ?? (object?)Editor ?? (object?)QuickConnectSheet ?? (object?)CredentialsSheet ?? WorkspaceSheet;
 
     /// <summary>Set by the window: opens a file picker and returns the chosen key file's text.</summary>
     public Func<Task<string?>> KeyFilePicker { get; set; } = () => Task.FromResult<string?>(null);
@@ -310,6 +313,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator
 
     private void RefreshSidebar()
     {
+        RefreshWorkspaces();
         Favorites.Clear();
         foreach (var server in _store.Snapshot.Servers.Where(s => s.IsFavorite).OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase).Take(7))
             Favorites.Add(new FavoriteItem(server.Id, server.Name, EnvironmentStyle.For(server.Environment).Color));
@@ -342,8 +346,16 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator
             Editor = null;
             QuickConnectSheet = null;
             CredentialsSheet = null;
+            WorkspaceSheet = null;
+            RestoreOffer = null;
             _ = _clipboard.ClearIfOwnedAsync();
             Lock.Reset();
+        }
+        else if (!_restoreOffered && Terminal.Sessions.Count == 0 && _store.LastLayout is { Items.Count: > 0 } last)
+        {
+            // Offer once per launch; connections only open when the user accepts.
+            _restoreOffered = true;
+            RestoreOffer = $"Son çalışma düzeni: {last.Items.Count} oturum{(last.IsSplit ? ", bölünmüş görünüm" : "")}";
         }
         UpdateVaultText();
     }
@@ -397,23 +409,31 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator
 
     public Task ConnectAsync(Server server, ServerEndpoint? endpoint = null) => ConnectAsync(server, endpoint, userOverride: null);
 
-    /// <summary>
-    /// Opens an SSH tab: credentials from the endpoint's vault profile, a one-time prompt for anything
-    /// missing, and the host key checked against the vault (see <see cref="VerifyHostKeyAsync"/>).
-    /// </summary>
     private async Task ConnectAsync(Server server, ServerEndpoint? endpoint, string? userOverride)
+    {
+        if (await CreateSessionAsync(server, endpoint, userOverride) is not { } session) return;
+        Terminal.Open(session);
+        Go(Page.Terminal);
+    }
+
+    /// <summary>
+    /// Builds an SSH or RDP tab: credentials from the endpoint's vault profile, a one-time prompt for
+    /// anything missing; the host key or certificate is checked against the vault when it connects.
+    /// Returns null when the user cancels or the endpoint cannot be opened here.
+    /// </summary>
+    private async Task<SessionViewModel?> CreateSessionAsync(Server server, ServerEndpoint? endpoint, string? userOverride)
     {
         ArgumentNullException.ThrowIfNull(server);
         endpoint ??= server.Endpoints.FirstOrDefault(e => e.Protocol == EndpointProtocol.Ssh) ?? (server.Endpoints.Count > 0 ? server.Endpoints[0] : null);
         if (endpoint is null)
         {
             ShowToast($"{server.Name} için bağlantı tanımlı değil.");
-            return;
+            return null;
         }
         if (endpoint.Protocol is not (EndpointProtocol.Ssh or EndpointProtocol.Rdp))
         {
             ShowToast($"{Presentation.OsText.ProtocolName(endpoint.Protocol)} bağlantıları Veritabanları ekranında (F4) açılacak.");
-            return;
+            return null;
         }
 
         var isRdp = endpoint.Protocol == EndpointProtocol.Rdp;
@@ -431,7 +451,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator
             Prompt = prompt;
             var answer = await prompt.Result;
             Prompt = null;
-            if (answer is not { } login) return;
+            if (answer is not { } login) return null;
             user = login.User;
             if (needPassword) password = login.Password;
         }
@@ -439,19 +459,157 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator
         var isSaved = server.Id != Guid.Empty;
         if (isRdp)
         {
-            Terminal.Open(new RdpSessionViewModel(isSaved ? server.Name : server.Host, server.Environment, isSaved, server.Host,
-                endpoint.Port, user!, password ?? "", VerifyCertificateAsync, SaveSessionToInventory));
-            Go(Page.Terminal);
-            return;
+            return new RdpSessionViewModel(isSaved ? server.Name : server.Host, server.Environment, isSaved, server.Host,
+                endpoint.Port, user!, password ?? "", VerifyCertificateAsync, SaveSessionToInventory)
+            {
+                ServerId = server.Id,
+                EndpointId = endpoint.Id,
+            };
         }
 
         var auth = key is not null
             ? new Infrastructure.Ssh.SshAuth(null, key, credential!.Passphrase)
             : new Infrastructure.Ssh.SshAuth(password, null, null);
-        var session = new TerminalSessionViewModel(isSaved ? server.Name : server.Host, server.Environment, isSaved,
-            new Infrastructure.Ssh.SshTarget(server.Host, endpoint.Port, user!), auth, VerifyHostKeyAsync, SaveSessionToInventory);
-        Terminal.Open(session);
-        Go(Page.Terminal);
+        return new TerminalSessionViewModel(isSaved ? server.Name : server.Host, server.Environment, isSaved,
+            new Infrastructure.Ssh.SshTarget(server.Host, endpoint.Port, user!), auth, VerifyHostKeyAsync, SaveSessionToInventory)
+        {
+            ServerId = server.Id,
+            EndpointId = endpoint.Id,
+        };
+    }
+
+    // --- Workspaces ------------------------------------------------------------------------------
+
+    public ObservableCollection<WorkspaceListItem> Workspaces { get; } = [];
+
+    /// <summary>Shown after unlocking when a last layout exists (design: restore offer).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasRestoreOffer))]
+    public partial string? RestoreOffer { get; private set; }
+
+    public bool HasRestoreOffer => RestoreOffer is not null;
+
+    private bool _restoreOffered;
+    private readonly DispatcherTimer _layoutSaveTimer = new() { Interval = TimeSpan.FromSeconds(1.5) };
+
+    /// <summary>The open sessions that belong to the inventory, as workspace items.</summary>
+    private Workspace CaptureWorkspace(Guid id, string name, string? description, WorkspaceKind kind)
+    {
+        var items = Terminal.Sessions
+            .Where(s => s.ServerId != Guid.Empty)
+            .Select(s => new WorkspaceItem(s.ServerId, s.EndpointId, Terminal.IsSplit && s == Terminal.Secondary ? 1 : 0, s == Terminal.Active, s.WorkspaceOptions))
+            .ToList();
+        return new Workspace(id, name, description, kind, Terminal.IsSplit && items.Any(i => i.Pane == 1), items, DateTimeOffset.Now);
+    }
+
+    [RelayCommand]
+    private void SaveWorkspace()
+    {
+        var saved = Terminal.Sessions.Count(s => s.ServerId != Guid.Empty);
+        Editor = null;
+        QuickConnectSheet = null;
+        CredentialsSheet = null;
+        WorkspaceSheet = new WorkspaceSaveViewModel(_store, saved, Terminal.Sessions.Count - saved,
+            (name, description) => CaptureWorkspace(Guid.NewGuid(), name, description, WorkspaceKind.User),
+            workspace =>
+            {
+                WorkspaceSheet = null;
+                if (workspace is not null) ShowToast($"“{workspace.Name}” kaydedildi");
+            });
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSheet), nameof(ActiveSheet))]
+    public partial WorkspaceSaveViewModel? WorkspaceSheet { get; private set; }
+
+    [RelayCommand]
+    private async Task RestoreWorkspaceAsync(WorkspaceListItem? item)
+    {
+        if (item is not null && _store.Snapshot.Workspaces.FirstOrDefault(w => w.Id == item.Id) is { } workspace)
+            await RestoreAsync(workspace);
+    }
+
+    [RelayCommand]
+    private async Task DeleteWorkspaceAsync(WorkspaceListItem? item)
+    {
+        if (item is null) return;
+        await _store.DeleteWorkspaceAsync(item.Id);
+        ShowToast($"“{item.Name}” silindi");
+    }
+
+    [RelayCommand]
+    private async Task RestoreLastLayoutAsync()
+    {
+        RestoreOffer = null;
+        if (_store.LastLayout is { } last) await RestoreAsync(last);
+    }
+
+    [RelayCommand]
+    private void DismissRestoreOffer() => RestoreOffer = null;
+
+    /// <summary>
+    /// Opens a workspace next to the current tabs (already open connections are skipped), then
+    /// restores the split arrangement and the active tab.
+    /// </summary>
+    internal async Task RestoreAsync(Workspace workspace)
+    {
+        var plan = WorkspacePlanner.Plan(workspace, _store.Snapshot, Terminal.Sessions.Select(s => (s.ServerId, s.EndpointId)));
+        SessionViewModel? active = null, right = null;
+        var opened = 0;
+        foreach (var entry in plan.Open)
+        {
+            if (await CreateSessionAsync(entry.Server, entry.Endpoint, null) is not { } session) continue;
+            (session as RdpSessionViewModel)?.ApplyWorkspaceOptions(entry.Item.Options);
+            Terminal.Open(session);
+            opened++;
+            if (entry.Item.Pane == 1) right ??= session;
+            else if (entry.Item.IsActive || active is null) active = session;
+        }
+
+        if (opened > 0)
+        {
+            if (active is not null) Terminal.Active = active;
+            if (plan.IsSplit && right is not null)
+            {
+                Terminal.IsSplit = true;
+                Terminal.Secondary = right;
+            }
+            Go(Page.Terminal);
+        }
+
+        var skipped = plan.SkippedMissing + plan.SkippedAlreadyOpen;
+        ShowToast(skipped == 0
+            ? $"“{workspace.Name}”: {opened} oturum açıldı"
+            : $"“{workspace.Name}”: {opened} oturum açıldı, {skipped} atlandı (açık ya da envanterde yok)");
+    }
+
+    /// <summary>Keeps the last layout current while sessions change (debounced).</summary>
+    private void ScheduleLayoutSave()
+    {
+        _layoutSaveTimer.Stop();
+        _layoutSaveTimer.Start();
+    }
+
+    private async Task SaveLastLayoutAsync()
+    {
+        _layoutSaveTimer.Stop();
+        var layout = CaptureWorkspace(Workspace.LastLayoutId, "Son çalışma düzeni", null, WorkspaceKind.LastLayout);
+        if (layout.Items.Count == 0) return; // keep the previous layout when everything is closed
+        try
+        {
+            await _store.SaveWorkspaceAsync(layout);
+        }
+        catch (InventoryConflictException)
+        {
+            // A server was deleted between capture and save; the next change saves again.
+        }
+    }
+
+    private void RefreshWorkspaces()
+    {
+        Workspaces.Clear();
+        foreach (var w in _store.UserWorkspaces)
+            Workspaces.Add(new WorkspaceListItem(w.Id, w.Name, w.Description ?? $"{w.Items.Count} oturum{(w.IsSplit ? " · bölünmüş" : "")}", w.Items.Count));
     }
 
     /// <summary>
@@ -511,6 +669,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator
     [RelayCommand]
     private void Dismiss()
     {
+        WorkspaceSheet = null;
         // Prompts must be answered (Esc rejects them) so a pending connection never hangs.
         switch (Prompt)
         {

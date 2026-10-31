@@ -94,6 +94,9 @@ public sealed partial class TerminalViewModel : ObservableObject
     private void ToggleSplit() => IsSplit = !IsSplit;
 
     [RelayCommand]
+    private void SaveWorkspace() => (_navigator as ShellViewModel)?.SaveWorkspaceCommand.Execute(null);
+
+    [RelayCommand]
     private void GoCommands() => (_navigator as ShellViewModel)?.Go(Page.Commands);
 
     [RelayCommand]

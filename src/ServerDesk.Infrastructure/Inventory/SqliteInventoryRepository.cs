@@ -33,6 +33,8 @@ public sealed class SqliteInventoryRepository : IInventoryRepository
                 SELECT id, name, host, environment, os, group_id, is_favorite, notes, created_at, updated_at FROM servers;
                 SELECT server_id, tag_id FROM server_tags;
                 SELECT id, server_id, protocol, port, credential_id, options FROM endpoints ORDER BY protocol, port;
+                SELECT id, name, description, kind, is_split, updated_at FROM workspaces ORDER BY name;
+                SELECT workspace_id, server_id, endpoint_id, pane, is_active, options FROM workspace_items ORDER BY workspace_id, position;
                 """;
             using var reader = await connection.QueryMultipleAsync(new CommandDefinition(sql, cancellationToken: cancellationToken))
                 .ConfigureAwait(false);
@@ -45,10 +47,15 @@ public sealed class SqliteInventoryRepository : IInventoryRepository
             var endpoints = (await reader.ReadAsync<EndpointRow>().ConfigureAwait(false))
                 .ToLookup(r => r.ServerId, r => r.ToModel());
 
+            var workspaceRows = (await reader.ReadAsync<WorkspaceRow>().ConfigureAwait(false)).ToList();
+            var items = (await reader.ReadAsync<WorkspaceItemRow>().ConfigureAwait(false))
+                .ToLookup(r => r.WorkspaceId, r => r.ToModel());
+
             var servers = serverRows
                 .Select(r => r.ToModel(tagLinks[r.Id].ToList(), endpoints[r.Id].ToList()))
                 .ToList();
-            return new InventorySnapshot(groups, tags, servers);
+            var workspaces = workspaceRows.Select(r => r.ToModel(items[r.Id].ToList())).ToList();
+            return new InventorySnapshot(groups, tags, servers, workspaces);
         }
     }
 
@@ -162,6 +169,57 @@ public sealed class SqliteInventoryRepository : IInventoryRepository
                 cancellationToken: cancellationToken)),
             _ => "Etiket silinemedi.", cancellationToken);
 
+    public Task SaveWorkspaceAsync(Workspace workspace, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(workspace);
+        return InTransactionAsync(async (connection, transaction) =>
+        {
+            var id = Text(workspace.Id);
+            await connection.ExecuteAsync(new CommandDefinition(
+                """
+                INSERT INTO workspaces (id, name, description, kind, is_split, updated_at)
+                VALUES (@Id, @Name, @Description, @Kind, @IsSplit, @UpdatedAt)
+                ON CONFLICT (id) DO UPDATE SET
+                    name = excluded.name, description = excluded.description, kind = excluded.kind,
+                    is_split = excluded.is_split, updated_at = excluded.updated_at;
+                DELETE FROM workspace_items WHERE workspace_id = @Id;
+                """,
+                new
+                {
+                    Id = id,
+                    workspace.Name,
+                    workspace.Description,
+                    Kind = (int)workspace.Kind,
+                    IsSplit = workspace.IsSplit ? 1 : 0,
+                    UpdatedAt = Text(workspace.UpdatedAt),
+                }, transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+            await connection.ExecuteAsync(new CommandDefinition(
+                """
+                INSERT INTO workspace_items (workspace_id, position, server_id, endpoint_id, pane, is_active, options)
+                VALUES (@WorkspaceId, @Position, @ServerId, @EndpointId, @Pane, @IsActive, @Options);
+                """,
+                workspace.Items.Select((item, index) => new
+                {
+                    WorkspaceId = id,
+                    Position = index,
+                    ServerId = Text(item.ServerId),
+                    EndpointId = Text(item.EndpointId),
+                    item.Pane,
+                    IsActive = item.IsActive ? 1 : 0,
+                    item.Options,
+                }), transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
+        }, error => error == SqliteConstraintUnique
+            ? $"'{workspace.Name}' adında bir workspace zaten var."
+            : "Workspace, envanterde olmayan bir sunucuya başvuruyor.", cancellationToken);
+    }
+
+    public Task DeleteWorkspaceAsync(Guid workspaceId, CancellationToken cancellationToken = default) =>
+        InTransactionAsync((connection, transaction) => connection.ExecuteAsync(new CommandDefinition(
+                "DELETE FROM workspaces WHERE id = @Id;", new { Id = Text(workspaceId) }, transaction,
+                cancellationToken: cancellationToken)),
+            _ => "Workspace silinemedi.", cancellationToken);
+
     /// <summary>Whether <paramref name="candidate"/> is <paramref name="ancestor"/> or below it.</summary>
     private static async Task<bool> IsDescendantAsync(SqliteConnection connection, SqliteTransaction transaction,
         Guid candidate, Guid ancestor, CancellationToken cancellationToken)
@@ -257,6 +315,33 @@ public sealed class SqliteInventoryRepository : IInventoryRepository
     {
         public string ServerId { get; set; } = "";
         public string TagId { get; set; } = "";
+    }
+
+    private sealed class WorkspaceRow
+    {
+        public string Id { get; set; } = "";
+        public string Name { get; set; } = "";
+        public string? Description { get; set; }
+        public long Kind { get; set; }
+        public long IsSplit { get; set; }
+        public string UpdatedAt { get; set; } = "";
+
+        public Workspace ToModel(IReadOnlyList<WorkspaceItem> items) => new(
+            Guid.Parse(Id, CultureInfo.InvariantCulture), Name, Description, (WorkspaceKind)Kind, IsSplit != 0, items, ParseTime(UpdatedAt));
+    }
+
+    private sealed class WorkspaceItemRow
+    {
+        public string WorkspaceId { get; set; } = "";
+        public string ServerId { get; set; } = "";
+        public string EndpointId { get; set; } = "";
+        public long Pane { get; set; }
+        public long IsActive { get; set; }
+        public string? Options { get; set; }
+
+        public WorkspaceItem ToModel() => new(
+            Guid.Parse(ServerId, CultureInfo.InvariantCulture), Guid.Parse(EndpointId, CultureInfo.InvariantCulture),
+            (int)Pane, IsActive != 0, Options);
     }
 
     private sealed class EndpointRow

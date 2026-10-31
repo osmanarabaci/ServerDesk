@@ -47,6 +47,12 @@
                 <TextBlock Text="Böl" VerticalAlignment="Center" />
               </StackPanel>
             </ToggleButton>
+            <Button Classes="ghost" Height="24" Padding="9,0" Command="{Binding SaveWorkspaceCommand}" ToolTip.Tip="Açık oturumları ve bölme düzenini workspace olarak kaydet">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <TextBlock Classes="icon" Text="space_dashboard" FontSize="16" />
+                <TextBlock Text="Kaydet" FontSize="12" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
             <Button Classes="ghost" Height="24" Padding="9,0" Command="{Binding GoCommandsCommand}" ToolTip.Tip="Komut Merkezi">
               <StackPanel Orientation="Horizontal" Spacing="5">
                 <TextBlock Classes="icon" Text="keyboard_command_key" FontSize="16" />

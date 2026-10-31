@@ -22,6 +22,12 @@ public interface IInventoryRepository
     Task SaveTagAsync(Tag tag, CancellationToken cancellationToken = default);
 
     Task DeleteTagAsync(Guid tagId, CancellationToken cancellationToken = default);
+
+    /// <summary>Inserts or replaces a workspace with its items.</summary>
+    /// <exception cref="InventoryConflictException">Another user workspace already uses the name.</exception>
+    Task SaveWorkspaceAsync(Workspace workspace, CancellationToken cancellationToken = default);
+
+    Task DeleteWorkspaceAsync(Guid workspaceId, CancellationToken cancellationToken = default);
 }
 
 /// <summary>A save or delete would break a uniqueness or structure rule of the inventory.</summary>

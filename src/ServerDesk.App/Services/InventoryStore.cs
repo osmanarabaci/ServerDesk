@@ -74,6 +74,24 @@ public sealed class InventoryStore
         await ReloadAsync().ConfigureAwait(true);
     }
 
+    public IEnumerable<Workspace> UserWorkspaces =>
+        Snapshot.Workspaces.Where(w => w.Kind == WorkspaceKind.User).OrderBy(w => w.Name, StringComparer.CurrentCultureIgnoreCase);
+
+    public Workspace? LastLayout => Snapshot.Workspaces.FirstOrDefault(w => w.Kind == WorkspaceKind.LastLayout);
+
+    /// <exception cref="InventoryConflictException">Another user workspace uses the name.</exception>
+    public async Task SaveWorkspaceAsync(Workspace workspace)
+    {
+        await _repository.SaveWorkspaceAsync(workspace).ConfigureAwait(true);
+        await ReloadAsync().ConfigureAwait(true);
+    }
+
+    public async Task DeleteWorkspaceAsync(Guid id)
+    {
+        await _repository.DeleteWorkspaceAsync(id).ConfigureAwait(true);
+        await ReloadAsync().ConfigureAwait(true);
+    }
+
     public async Task DeleteServerAsync(Guid id)
     {
         await _repository.DeleteServerAsync(id).ConfigureAwait(true);

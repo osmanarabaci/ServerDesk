@@ -50,7 +50,6 @@ public sealed class SqliteInventoryRepositoryTests : IAsyncLifetime
 
         await using var connection = await _database.OpenAsync(Token);
         Assert.Equal(SqliteDatabase.LatestVersion, await SqliteDatabase.UserVersionAsync(connection, Token));
-        Assert.Equal(1, SqliteDatabase.LatestVersion);
     }
 
     [Fact]

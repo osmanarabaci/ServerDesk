@@ -38,6 +38,12 @@ public sealed partial class RdpSessionViewModel : SessionViewModel
     protected override string ConnectedText =>
         $"RDP · {(_domain is null ? "" : _domain + "\\")}{_user}@{Host}" + (Port == 3389 ? "" : $":{Port}");
 
+    public override string? WorkspaceOptions => Resolution.IsFit ? null : $"{Resolution.Width}x{Resolution.Height}";
+
+    /// <summary>Restores a resolution saved by <see cref="WorkspaceOptions"/>.</summary>
+    public void ApplyWorkspaceOptions(string? options) =>
+        Resolution = Resolutions.FirstOrDefault(r => !r.IsFit && options == $"{r.Width}x{r.Height}") ?? Resolutions[0];
+
     public IReadOnlyList<ResolutionOption> Resolutions { get; } =
     [
         new("Pencereye sığdır", 0, 0),

@@ -57,8 +57,24 @@
           <Border Classes="card">
             <StackPanel>
               <TextBlock Text="Workspace’ler" FontWeight="SemiBold" Margin="16,12,16,8" />
-              <Border Classes="cardrow" Padding="16,12">
-                <TextBlock Text="Kayıtlı bağlantı düzenleri F2’de." FontSize="12" Classes="secondary" TextWrapping="Wrap" />
+              <ItemsControl ItemsSource="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Workspaces}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:WorkspaceListItem">
+                    <Border Classes="cardrow">
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                        <StackPanel VerticalAlignment="Center">
+                          <TextBlock Text="{Binding Name}" FontWeight="Medium" />
+                          <TextBlock Text="{Binding Description}" FontSize="11.5" Classes="secondary" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Classes="ctl" Padding="10,0" Content="Geri yükle"
+                                Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).RestoreWorkspaceCommand}" CommandParameter="{Binding}" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <Border Classes="cardrow" Padding="16,12" IsVisible="{Binding !$parent[Window].((vm:ShellViewModel)DataContext).Workspaces.Count}">
+                <TextBlock Text="Henüz workspace yok. Terminal’de oturumlar açıkken “Kaydet” ile oluşturun." FontSize="12" Classes="secondary" TextWrapping="Wrap" />
               </Border>
             </StackPanel>
           </Border>

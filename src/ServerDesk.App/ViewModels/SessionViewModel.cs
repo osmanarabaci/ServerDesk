@@ -39,6 +39,14 @@ public abstract partial class SessionViewModel : ObservableObject, IDisposable
 
     public abstract string Kind { get; }
 
+    /// <summary>Inventory ids the session was opened from; <see cref="Guid.Empty"/> for Quick Connect targets.</summary>
+    public Guid ServerId { get; init; }
+
+    public Guid EndpointId { get; init; }
+
+    /// <summary>Per-session settings kept in workspaces (RDP resolution); null when there are none.</summary>
+    public virtual string? WorkspaceOptions => null;
+
     public EnvironmentStyle Environment { get; }
 
     public bool IsProduction { get; }
