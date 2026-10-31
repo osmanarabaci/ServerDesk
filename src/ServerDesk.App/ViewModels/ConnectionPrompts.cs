@@ -6,24 +6,46 @@ using ServerDesk.Infrastructure.Ssh;
 namespace ServerDesk.App.ViewModels;
 
 /// <summary>
-/// Trust-on-first-use prompt. An unknown key asks; a changed key warns loudly and defaults to not
-/// connecting. The answer completes <see cref="Result"/>.
+/// Trust-on-first-use prompt for SSH host keys and RDP server certificates. An unknown key asks; a
+/// changed key warns loudly and defaults to not connecting. The answer completes <see cref="Result"/>.
 /// </summary>
 public sealed partial class HostKeyPromptViewModel : ObservableObject
 {
     private readonly TaskCompletionSource<bool> _result = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public HostKeyPromptViewModel(SshHostKey key, HostKeyVerdict verdict)
+        : this(key?.Host ?? "", key?.Port ?? 0, key?.Algorithm ?? "", key?.Fingerprint ?? "", verdict, isCertificate: false, subject: null)
     {
-        ArgumentNullException.ThrowIfNull(key);
+    }
+
+    public HostKeyPromptViewModel(string host, int port, string algorithm, string fingerprint, HostKeyVerdict verdict,
+        bool isCertificate, string? subject)
+    {
         ArgumentNullException.ThrowIfNull(verdict);
-        Key = key;
+        Host = host;
+        Port = port;
+        Algorithm = algorithm;
+        Fingerprint = fingerprint;
+        IsCertificate = isCertificate;
+        Subject = subject;
         IsChanged = verdict.Status == HostKeyStatus.Changed;
         PreviousFingerprint = verdict.Previous?.Fingerprint;
         PreviousTrustedAt = verdict.Previous?.TrustedAt.ToLocalTime().ToString("d MMM yyyy HH:mm", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"));
     }
 
-    public SshHostKey Key { get; }
+    public string Host { get; }
+
+    public int Port { get; }
+
+    public string Algorithm { get; }
+
+    public string Fingerprint { get; }
+
+    public bool IsCertificate { get; }
+
+    public string? Subject { get; }
+
+    public bool HasSubject => !string.IsNullOrEmpty(Subject);
 
     public bool IsChanged { get; }
 
@@ -31,15 +53,20 @@ public sealed partial class HostKeyPromptViewModel : ObservableObject
 
     public string? PreviousTrustedAt { get; }
 
-    public string Address => Key.Port == 22 ? Key.Host : $"{Key.Host}:{Key.Port}";
+    public string Address => Port is 22 or 3389 ? Host : $"{Host}:{Port}";
 
-    public string Title => IsChanged ? $"{Address} sunucusunun host key’i değişti" : $"{Address} sunucusuna ilk kez bağlanıyorsunuz";
+    private string What => IsCertificate ? "sertifikası" : "host key’i";
 
-    public string Description => IsChanged
-        ? "Sunucu daha önce güvendiğiniz anahtardan farklı bir anahtar gönderdi. Sunucu yeniden kurulmuş olabilir; ama biri araya girmiş de olabilir (MITM). Emin değilseniz bağlanmayın ve sistem yöneticisine danışın."
-        : "Parmak izini sunucu yöneticisinden ya da konsoldan (ssh-keygen -lf /etc/ssh/ssh_host_*_key.pub) doğrulayın. Güvenirseniz anahtar kasaya kaydedilir ve bir dahaki sefere sorulmaz.";
+    public string Title => IsChanged ? $"{Address} sunucusunun {What} değişti" : $"{Address} sunucusuna ilk kez bağlanıyorsunuz";
 
-    public string TrustLabel => IsChanged ? "Yeni anahtara güven" : "Güven ve bağlan";
+    public string Description => (IsChanged, IsCertificate) switch
+    {
+        (true, _) => $"Sunucu daha önce güvendiğiniz {(IsCertificate ? "sertifikadan" : "anahtardan")} farklı bir {(IsCertificate ? "sertifika" : "anahtar")} gönderdi. Sunucu yeniden kurulmuş ya da sertifikası yenilenmiş olabilir; ama biri araya girmiş de olabilir (MITM). Emin değilseniz bağlanmayın ve sistem yöneticisine danışın.",
+        (false, true) => "Sunucunun TLS sertifikası doğrulanamadı (çoğu Windows sunucusu kendinden imzalı sertifika kullanır). Parmak izini sunucu yöneticisinden doğrulayın; güvenirseniz kasaya kaydedilir ve bir dahaki sefere sorulmaz.",
+        _ => "Parmak izini sunucu yöneticisinden ya da konsoldan (ssh-keygen -lf /etc/ssh/ssh_host_*_key.pub) doğrulayın. Güvenirseniz anahtar kasaya kaydedilir ve bir dahaki sefere sorulmaz.",
+    };
+
+    public string TrustLabel => IsChanged ? (IsCertificate ? "Yeni sertifikaya güven" : "Yeni anahtara güven") : "Güven ve bağlan";
 
     public Task<bool> Result => _result.Task;
 

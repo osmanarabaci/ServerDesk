@@ -6,12 +6,12 @@ using ServerDesk.App.ViewModels;
 namespace ServerDesk.App.Views;
 
 /// <summary>
-/// Hosts one <see cref="TerminalPane"/> per session and only moves/hides them: recreating a pane
-/// would recreate its native webview and lose the scrollback.
+/// Hosts one pane per session (<see cref="TerminalPane"/> for SSH, <see cref="RdpPane"/> for RDP) and
+/// only moves/hides them: recreating a pane would drop its webview scrollback or remote desktop.
 /// </summary>
 public sealed partial class TerminalView : UserControl
 {
-    private readonly Dictionary<TerminalSessionViewModel, TerminalPane> _panes = [];
+    private readonly Dictionary<SessionViewModel, Control> _panes = [];
     private TerminalViewModel? _vm;
 
     public TerminalView() => InitializeComponent();
@@ -34,20 +34,22 @@ public sealed partial class TerminalView : UserControl
 
     private void OnSessionsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        foreach (var session in e.OldItems?.OfType<TerminalSessionViewModel>() ?? [])
+        foreach (var session in e.OldItems?.OfType<SessionViewModel>() ?? [])
         {
             if (_panes.Remove(session, out var pane)) PaneHost.Children.Remove(pane);
         }
-        foreach (var session in e.NewItems?.OfType<TerminalSessionViewModel>() ?? []) AddPane(session);
+        foreach (var session in e.NewItems?.OfType<SessionViewModel>() ?? []) AddPane(session);
         Layout();
     }
 
     private void OnLayoutChanged(object? sender, EventArgs e) => Layout();
 
-    private void AddPane(TerminalSessionViewModel session)
+    private void AddPane(SessionViewModel session)
     {
         if (_panes.ContainsKey(session)) return;
-        var pane = new TerminalPane { DataContext = session, IsVisible = false };
+        Control pane = session is RdpSessionViewModel
+            ? new RdpPane { DataContext = session, IsVisible = false }
+            : new TerminalPane { DataContext = session, IsVisible = false };
         _panes[session] = pane;
         PaneHost.Children.Add(pane);
     }
@@ -73,7 +75,7 @@ public sealed partial class TerminalView : UserControl
 
     private void OnTabPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (sender is Control { DataContext: TerminalSessionViewModel session } && _vm is not null)
+        if (sender is Control { DataContext: SessionViewModel session } && _vm is not null)
             _vm.SelectCommand.Execute(session);
     }
 }

@@ -4,7 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace ServerDesk.App.ViewModels;
 
-/// <summary>Terminal page (design: tabs, panes, Böl): open SSH sessions, the active tab and an optional second pane.</summary>
+/// <summary>Terminal page (design: tabs, panes, Böl): open SSH and RDP sessions, the active tab and an optional second pane.</summary>
 public sealed partial class TerminalViewModel : ObservableObject
 {
     private readonly IShellNavigator _navigator;
@@ -19,14 +19,14 @@ public sealed partial class TerminalViewModel : ObservableObject
         };
     }
 
-    public ObservableCollection<TerminalSessionViewModel> Sessions { get; } = [];
+    public ObservableCollection<SessionViewModel> Sessions { get; } = [];
 
     [ObservableProperty]
-    public partial TerminalSessionViewModel? Active { get; set; }
+    public partial SessionViewModel? Active { get; set; }
 
     /// <summary>Right pane while split; null shows the "open a second session" hint.</summary>
     [ObservableProperty]
-    public partial TerminalSessionViewModel? Secondary { get; set; }
+    public partial SessionViewModel? Secondary { get; set; }
 
     [ObservableProperty]
     public partial bool IsSplit { get; set; }
@@ -47,14 +47,14 @@ public sealed partial class TerminalViewModel : ObservableObject
     /// <summary>Raised when the visible panes change, so the view can lay out the native surfaces.</summary>
     public event EventHandler? LayoutChanged;
 
-    partial void OnActiveChanged(TerminalSessionViewModel? value)
+    partial void OnActiveChanged(SessionViewModel? value)
     {
         foreach (var s in Sessions) s.IsActive = s == value;
         if (value is not null && value == Secondary) Secondary = Sessions.FirstOrDefault(s => s != value);
         LayoutChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    partial void OnSecondaryChanged(TerminalSessionViewModel? value) => LayoutChanged?.Invoke(this, EventArgs.Empty);
+    partial void OnSecondaryChanged(SessionViewModel? value) => LayoutChanged?.Invoke(this, EventArgs.Empty);
 
     partial void OnIsSplitChanged(bool value)
     {
@@ -62,7 +62,7 @@ public sealed partial class TerminalViewModel : ObservableObject
         LayoutChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    public void Open(TerminalSessionViewModel session)
+    public void Open(SessionViewModel session)
     {
         ArgumentNullException.ThrowIfNull(session);
         Sessions.Add(session);
@@ -72,13 +72,13 @@ public sealed partial class TerminalViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void Select(TerminalSessionViewModel? session)
+    private void Select(SessionViewModel? session)
     {
         if (session is not null) Active = session;
     }
 
     [RelayCommand]
-    private void Close(TerminalSessionViewModel? session)
+    private void Close(SessionViewModel? session)
     {
         if (session is null) return;
         var index = Sessions.IndexOf(session);

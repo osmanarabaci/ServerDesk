@@ -88,7 +88,7 @@ UTF-8 JSON (schema 2):
 | Schema | Change |
 |---:|---|
 | 1 | credentials |
-| 2 | + `knownHosts`: SSH host keys trusted on first use, keyed by host (lower-case), port and algorithm |
+| 2 | + `knownHosts`: SSH host keys and RDP certificates trusted on first use, keyed by host (lower-case), port and algorithm. A key that matches no entry for a host and port that has entries counts as changed, whatever its type. |
 
 Readers accept schema 1 and 2; schema 1 reads as having no known hosts and is written back as 2.
 A newer schema is rejected, so an older build never rewrites (and drops) data it does not know.

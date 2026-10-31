@@ -410,20 +410,22 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator
             ShowToast($"{server.Name} için bağlantı tanımlı değil.");
             return;
         }
-        if (endpoint.Protocol != EndpointProtocol.Ssh)
+        if (endpoint.Protocol is not (EndpointProtocol.Ssh or EndpointProtocol.Rdp))
         {
-            ShowToast($"{Presentation.OsText.ProtocolName(endpoint.Protocol)} bağlantısı sonraki adımda gelecek.");
+            ShowToast($"{Presentation.OsText.ProtocolName(endpoint.Protocol)} bağlantıları Veritabanları ekranında (F4) açılacak.");
             return;
         }
 
+        var isRdp = endpoint.Protocol == EndpointProtocol.Rdp;
         var credential = endpoint.CredentialId is { } id ? _vault.Find(id) : null;
         var user = userOverride ?? credential?.Username;
         var password = credential?.Password;
-        var key = credential?.Kind == Core.Vault.CredentialKind.SshKey ? credential.PrivateKey : null;
+        // RDP signs in with a password; a key profile only works for SSH.
+        var key = !isRdp && credential?.Kind == Core.Vault.CredentialKind.SshKey ? credential.PrivateKey : null;
         var needPassword = key is null && string.IsNullOrEmpty(password);
         if (needPassword || string.IsNullOrEmpty(user))
         {
-            var address = endpoint.Port == 22 ? server.Host : $"{server.Host}:{endpoint.Port}";
+            var address = endpoint.Port is 22 or 3389 ? server.Host : $"{server.Host}:{endpoint.Port}";
             var prompt = new CredentialPromptViewModel(address, user, needPassword);
             Editor = null;
             Prompt = prompt;
@@ -434,10 +436,18 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator
             if (needPassword) password = login.Password;
         }
 
+        var isSaved = server.Id != Guid.Empty;
+        if (isRdp)
+        {
+            Terminal.Open(new RdpSessionViewModel(isSaved ? server.Name : server.Host, server.Environment, isSaved, server.Host,
+                endpoint.Port, user!, password ?? "", VerifyCertificateAsync, SaveSessionToInventory));
+            Go(Page.Terminal);
+            return;
+        }
+
         var auth = key is not null
             ? new Infrastructure.Ssh.SshAuth(null, key, credential!.Passphrase)
             : new Infrastructure.Ssh.SshAuth(password, null, null);
-        var isSaved = server.Id != Guid.Empty;
         var session = new TerminalSessionViewModel(isSaved ? server.Name : server.Host, server.Environment, isSaved,
             new Infrastructure.Ssh.SshTarget(server.Host, endpoint.Port, user!), auth, VerifyHostKeyAsync, SaveSessionToInventory);
         Terminal.Open(session);
@@ -449,19 +459,26 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator
     /// changed keys ask the user on the UI thread, and trusted ones are written to the vault.
     /// </summary>
     private Task<bool> VerifyHostKeyAsync(Infrastructure.Ssh.SshHostKey key) =>
+        VerifyTrustAsync(key.Host, key.Port, key.Algorithm, key.Fingerprint, isCertificate: false, subject: null);
+
+    /// <summary>RDP server certificates follow the same trust-on-first-use rules, stored as "x509-sha256".</summary>
+    private Task<bool> VerifyCertificateAsync(Infrastructure.Rdp.RdpCertificate certificate) =>
+        VerifyTrustAsync(certificate.Host, certificate.Port, "x509-sha256", certificate.Fingerprint, isCertificate: true, certificate.Subject);
+
+    private Task<bool> VerifyTrustAsync(string host, int port, string algorithm, string fingerprint, bool isCertificate, string? subject) =>
         Dispatcher.UIThread.InvokeAsync(async () =>
         {
-            var verdict = _vault.VerifyHostKey(key.Host, key.Port, key.Algorithm, key.Fingerprint);
+            var verdict = _vault.VerifyHostKey(host, port, algorithm, fingerprint);
             if (verdict.Status == Core.Vault.HostKeyStatus.Trusted) return true;
 
-            var prompt = new HostKeyPromptViewModel(key, verdict);
+            var prompt = new HostKeyPromptViewModel(host, port, algorithm, fingerprint, verdict, isCertificate, subject);
             Prompt = prompt;
             var trusted = await prompt.Result;
             Prompt = null;
             if (!trusted) return false;
             try
             {
-                await _vault.TrustHostAsync(new Core.Vault.KnownHost(key.Host, key.Port, key.Algorithm, key.Fingerprint, DateTimeOffset.Now));
+                await _vault.TrustHostAsync(new Core.Vault.KnownHost(host, port, algorithm, fingerprint, DateTimeOffset.Now));
                 return true;
             }
             catch (InvalidOperationException)
@@ -471,11 +488,12 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator
             }
         });
 
-    private void SaveSessionToInventory(TerminalSessionViewModel session)
+    private void SaveSessionToInventory(SessionViewModel session)
     {
         var now = DateTimeOffset.Now;
-        var template = new Server(Guid.Empty, "", session.Target.Host, ServerEnvironment.Unspecified, ServerOs.Linux, null, false, null, [],
-            [new ServerEndpoint(Guid.NewGuid(), EndpointProtocol.Ssh, session.Target.Port, null, null)], now, now);
+        var rdp = session is RdpSessionViewModel;
+        var template = new Server(Guid.Empty, "", session.Host, ServerEnvironment.Unspecified, rdp ? ServerOs.Windows : ServerOs.Linux, null, false, null, [],
+            [new ServerEndpoint(Guid.NewGuid(), rdp ? EndpointProtocol.Rdp : EndpointProtocol.Ssh, session.Port, null, null)], now, now);
         OpenEditor(null, template);
         session.IsSaveOffered = false;
     }

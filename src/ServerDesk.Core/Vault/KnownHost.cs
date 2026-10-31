@@ -8,10 +8,13 @@ public enum HostKeyStatus
     /// <summary>Same key as trusted before.</summary>
     Trusted,
 
-    /// <summary>No trusted key for this host, port and algorithm yet.</summary>
+    /// <summary>No trusted key for this host and port yet.</summary>
     Unknown,
 
-    /// <summary>A different key than the trusted one: possible man-in-the-middle.</summary>
+    /// <summary>
+    /// The host and port have trusted keys but the offered one is not among them, including a key of
+    /// another type: possible man-in-the-middle.
+    /// </summary>
     Changed,
 }
 
@@ -30,11 +33,16 @@ public static class KnownHosts
     {
         ArgumentNullException.ThrowIfNull(known);
         var key = Normalize(host);
-        var entry = known.FirstOrDefault(k => k.Host == key && k.Port == port && k.Algorithm == algorithm);
-        if (entry is null) return new HostKeyVerdict(HostKeyStatus.Unknown, null);
-        return entry.Fingerprint == fingerprint
-            ? new HostKeyVerdict(HostKeyStatus.Trusted, entry)
-            : new HostKeyVerdict(HostKeyStatus.Changed, entry);
+        var entries = known.Where(k => k.Host == key && k.Port == port).ToList();
+        if (entries.Count == 0) return new HostKeyVerdict(HostKeyStatus.Unknown, null);
+
+        var match = entries.FirstOrDefault(k => k.Algorithm == algorithm && k.Fingerprint == fingerprint);
+        if (match is not null) return new HostKeyVerdict(HostKeyStatus.Trusted, match);
+
+        // Any trusted key for this endpoint makes a different one suspicious: an attacker could
+        // otherwise offer another key type and get the milder first-use prompt.
+        var previous = entries.FirstOrDefault(k => k.Algorithm == algorithm) ?? entries[0];
+        return new HostKeyVerdict(HostKeyStatus.Changed, previous);
     }
 
     /// <summary>Adds or replaces the entry for the host, port and algorithm.</summary>

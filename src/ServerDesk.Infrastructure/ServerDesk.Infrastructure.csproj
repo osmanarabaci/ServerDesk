@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>ServerDesk.Infrastructure</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="ServerDesk.Infrastructure.Tests" />
@@ -21,4 +22,23 @@
   <ItemGroup>
     <EmbeddedResource Include="Inventory/Migrations/*.sql" LogicalName="ServerDesk.Migrations.%(Filename)%(Extension)" />
   </ItemGroup>
+
+  <!-- FreeRDP shim (Rdp/native/sdfreerdp.c): built against Homebrew FreeRDP on macOS for development;
+       release builds bundle a signed FreeRDP (F5). Without it, RDP reports it is unavailable. -->
+  <Target Name="SdFreeRdpPaths" Condition="$([MSBuild]::IsOSPlatform('OSX'))">
+    <PropertyGroup>
+      <SdFreeRdpDir>$(IntermediateOutputPath)native</SdFreeRdpDir>
+      <SdFreeRdpLib>$(SdFreeRdpDir)/libsdfreerdp.dylib</SdFreeRdpLib>
+    </PropertyGroup>
+  </Target>
+  <Target Name="BuildFreeRdpShim" DependsOnTargets="SdFreeRdpPaths" Condition="$([MSBuild]::IsOSPlatform('OSX'))"
+          Inputs="Rdp/native/sdfreerdp.c;Rdp/native/build-macos.sh" Outputs="$(SdFreeRdpLib)">
+    <Exec Command="sh Rdp/native/build-macos.sh &quot;$(SdFreeRdpDir)&quot;" />
+  </Target>
+  <Target Name="IncludeFreeRdpShim" BeforeTargets="AssignTargetPaths" DependsOnTargets="BuildFreeRdpShim"
+          Condition="$([MSBuild]::IsOSPlatform('OSX'))">
+    <ItemGroup>
+      <None Include="$(SdFreeRdpLib)" Link="libsdfreerdp.dylib" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 </Project>

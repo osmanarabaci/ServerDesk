@@ -50,15 +50,57 @@ public sealed class ConnectionTests
     }
 
     [AvaloniaFact]
-    public async Task Connect_RdpEndpoint_ExplainsItIsNotReadyYet()
+    public async Task Connect_RdpWithKeyProfile_StillAsksForPassword()
     {
         await using var app = await ShellHarness.StartAsync(sampleServers: 40);
+        var key = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "TestData", "keys", "test_ed25519"));
+        var credential = new VaultCredential(Guid.NewGuid(), CredentialKind.SshKey, "deploy", "Administrator", null, key, null, DateTimeOffset.Now, DateTimeOffset.Now);
+        await app.Vault.SaveCredentialAsync(credential);
         var server = app.Store.Snapshot.Servers.First(s => s.Endpoints.Any(e => e.Protocol == EndpointProtocol.Rdp));
+        var rdp = server.Endpoints.First(e => e.Protocol == EndpointProtocol.Rdp) with { CredentialId = credential.Id };
 
-        await app.Shell.ConnectAsync(server, server.Endpoints.First(e => e.Protocol == EndpointProtocol.Rdp));
+        var connecting = app.Shell.ConnectAsync(server, rdp);
+        var prompt = Assert.IsType<CredentialPromptViewModel>(app.Shell.ActiveSheet);
+        Assert.True(prompt.AskPassword);
+        Assert.Equal("Administrator", prompt.Username);
 
-        Assert.Contains("RDP", app.Shell.Toast, StringComparison.Ordinal);
+        prompt.CancelCommand.Execute(null);
+        await connecting;
         Assert.False(app.Shell.Terminal.HasSessions);
+    }
+
+    [AvaloniaFact]
+    public async Task Connect_DatabaseEndpoint_PointsToDatabasesPage()
+    {
+        await using var app = await ShellHarness.StartAsync(sampleServers: 60);
+        var server = app.Store.Snapshot.Servers.First(s => s.Endpoints.Any(e => e.Protocol is EndpointProtocol.PostgreSql or EndpointProtocol.Mssql));
+
+        await app.Shell.ConnectAsync(server, server.Endpoints.First(e => e.Protocol is EndpointProtocol.PostgreSql or EndpointProtocol.Mssql));
+
+        Assert.Contains("F4", app.Shell.Toast, StringComparison.Ordinal);
+        Assert.False(app.Shell.Terminal.HasSessions);
+    }
+
+    [Fact]
+    public void RdpUser_SplitsDomain()
+    {
+        Assert.Equal(("CORP", "admin"), RdpSessionViewModel.SplitDomain("CORP\\admin"));
+        Assert.Equal((null, "admin@corp.local"), RdpSessionViewModel.SplitDomain("admin@corp.local"));
+        Assert.Equal((null, "Administrator"), RdpSessionViewModel.SplitDomain("Administrator"));
+    }
+
+    [AvaloniaFact]
+    public async Task CertificatePrompt_UsesCertificateWording()
+    {
+        await using var app = await ShellHarness.StartAsync();
+        var prompt = new HostKeyPromptViewModel("10.0.0.244", 3389, "x509-sha256", "b0:5c:ae", new HostKeyVerdict(HostKeyStatus.Unknown, null),
+            isCertificate: true, subject: "CN = CRMIST.ardsistem.com.tr");
+
+        Assert.Equal("10.0.0.244 sunucusuna ilk kez bağlanıyorsunuz", prompt.Title);
+        Assert.Contains("TLS sertifikası", prompt.Description, StringComparison.Ordinal);
+        Assert.True(prompt.HasSubject);
+        app.Shell.GetType().GetProperty(nameof(ShellViewModel.Prompt))!.SetValue(app.Shell, prompt);
+        app.Snapshot("32-rdp-certificate");
     }
 
     [AvaloniaFact]

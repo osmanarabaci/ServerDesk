@@ -25,7 +25,10 @@
             <Run Text="Önceki  " /><Run Text="{Binding PreviousFingerprint}" /><Run Text="  (" /><Run Text="{Binding PreviousTrustedAt}" /><Run Text=")" />
           </TextBlock>
           <TextBlock Classes="mono" FontSize="12.5" Foreground="#FFB547" TextWrapping="Wrap">
-            <Run Text="{Binding Key.Algorithm}" /><Run Text="  " /><Run Text="{Binding Key.Fingerprint}" />
+            <Run Text="{Binding Algorithm}" /><Run Text="  " /><Run Text="{Binding Fingerprint}" />
+          </TextBlock>
+          <TextBlock Classes="mono" FontSize="11.5" Foreground="{StaticResource TerminalDimBrush}" TextWrapping="Wrap" IsVisible="{Binding HasSubject}">
+            <Run Text="Konu  " /><Run Text="{Binding Subject}" />
           </TextBlock>
         </StackPanel>
       </Border>

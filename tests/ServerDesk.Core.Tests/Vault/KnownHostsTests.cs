@@ -25,12 +25,29 @@ public sealed class KnownHostsTests
     }
 
     [Theory]
-    [InlineData("other.local", 22, "ssh-ed25519")]
-    [InlineData("web.example.local", 2222, "ssh-ed25519")]
-    [InlineData("web.example.local", 22, "ecdsa-sha2-nistp256")]
-    public void Verify_NoEntryForHostPortAndAlgorithm_IsUnknown(string host, int port, string algorithm)
+    [InlineData("other.local", 22)]
+    [InlineData("web.example.local", 2222)]
+    public void Verify_NoEntryForHostAndPort_IsUnknown(string host, int port)
     {
-        Assert.Equal(HostKeyStatus.Unknown, KnownHosts.Verify([Web], host, port, algorithm, "SHA256:aaa").Status);
+        Assert.Equal(HostKeyStatus.Unknown, KnownHosts.Verify([Web], host, port, "ssh-ed25519", "SHA256:aaa").Status);
+    }
+
+    [Fact]
+    public void Verify_KeyOfAnotherTypeForTrustedHost_IsChanged()
+    {
+        // A MITM offering a different key type must not get the milder first-use prompt.
+        var verdict = KnownHosts.Verify([Web], "web.example.local", 22, "ecdsa-sha2-nistp256", "SHA256:zzz");
+
+        Assert.Equal(HostKeyStatus.Changed, verdict.Status);
+        Assert.Equal(Web, verdict.Previous);
+    }
+
+    [Fact]
+    public void Verify_SecondTrustedKeyType_IsTrusted()
+    {
+        var ecdsa = Web with { Algorithm = "ecdsa-sha2-nistp256", Fingerprint = "SHA256:ccc" };
+
+        Assert.Equal(HostKeyStatus.Trusted, KnownHosts.Verify([Web, ecdsa], "web.example.local", 22, "ecdsa-sha2-nistp256", "SHA256:ccc").Status);
     }
 
     [Fact]
