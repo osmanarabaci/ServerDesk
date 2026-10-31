@@ -9,6 +9,7 @@ using ServerDesk.App.Services;
 using ServerDesk.App.ViewModels;
 using ServerDesk.App.Views;
 using ServerDesk.Core;
+using ServerDesk.Core.Commands;
 using ServerDesk.Core.Inventory;
 using ServerDesk.Infrastructure;
 using ServerDesk.Infrastructure.Inventory;
@@ -56,6 +57,8 @@ public sealed partial class App : Application
         services.AddSingleton(_ => new SqliteDatabase(paths.Database));
         services.AddSingleton<IInventoryRepository, SqliteInventoryRepository>();
         services.AddSingleton<InventoryStore>();
+        services.AddSingleton<ICommandRepository, SqliteCommandRepository>();
+        services.AddSingleton<CommandStore>();
         services.AddSingleton<VaultService>();
         services.AddSingleton(sp => new ClipboardService(() =>
             (Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow?.Clipboard));

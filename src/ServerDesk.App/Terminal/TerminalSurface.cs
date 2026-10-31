@@ -56,6 +56,12 @@ public sealed class TerminalSurface : ContentControl, ITerminalSurface
             case "data":
                 session.Input(msg.GetProperty("d").GetString() ?? "");
                 break;
+            case "enter":
+                _ = session.EnterAsync(msg.GetProperty("line").GetString() ?? "");
+                break;
+            case "lines":
+                _ = session.PasteLinesAsync(msg.GetProperty("d").GetString() ?? "");
+                break;
             case "resize":
                 session.Resize(msg.GetProperty("cols").GetInt32(), msg.GetProperty("rows").GetInt32());
                 break;

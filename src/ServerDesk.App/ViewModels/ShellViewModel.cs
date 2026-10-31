@@ -30,18 +30,21 @@ public sealed record FavoriteItem(Guid Id, string Name, IBrush EnvironmentColor)
 public sealed record GroupItem(Guid Id, string Name, int Count, Thickness Indent);
 
 /// <summary>Window shell: sidebar, toolbar, page switching, lock screen, sheets and toasts.</summary>
-public sealed partial class ShellViewModel : ObservableObject, IShellNavigator
+public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, ICommandHost
 {
     private readonly InventoryStore _store;
+    private readonly CommandStore _commands;
     private readonly VaultService _vault;
     private readonly ClipboardService _clipboard;
     private readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromSeconds(2.6) };
     private Page _previousPage = Page.Servers;
     private bool _syncingNav;
 
-    public ShellViewModel(InventoryStore store, VaultService vault, ClipboardService clipboard)
+    public ShellViewModel(InventoryStore store, VaultService vault, ClipboardService clipboard, CommandStore commands)
     {
         ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(commands);
+        _commands = commands;
         ArgumentNullException.ThrowIfNull(vault);
         ArgumentNullException.ThrowIfNull(clipboard);
         _store = store;
@@ -69,7 +72,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator
         Sftp = new SftpViewModel(store, this);
         Databases = new DatabasesViewModel(store, this);
         Containers = new ContainersViewModel(this);
-        Commands = new CommandsViewModel(this);
+        Commands = new CommandCenterViewModel(commands, store, this);
 
         _store.Changed += (_, _) => RefreshSidebar();
         _vault.StateChanged += (_, _) => OnVaultStateChanged();
@@ -102,7 +105,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator
 
     public ContainersViewModel Containers { get; }
 
-    public CommandsViewModel Commands { get; }
+    public CommandCenterViewModel Commands { get; }
 
     public IReadOnlyList<NavItem> NavItems { get; } =
     [
@@ -169,7 +172,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator
     [NotifyPropertyChangedFor(nameof(HasSheet), nameof(ActiveSheet))]
     public partial CredentialsViewModel? CredentialsSheet { get; private set; }
 
-    public object? ActiveSheet => Prompt ?? (object?)Editor ?? (object?)QuickConnectSheet ?? (object?)CredentialsSheet ?? WorkspaceSheet;
+    public object? ActiveSheet => Prompt ?? (object?)Editor ?? (object?)QuickConnectSheet ?? (object?)CredentialsSheet ?? (object?)WorkspaceSheet ?? CommandSheet;
 
     /// <summary>Set by the window: opens a file picker and returns the chosen key file's text.</summary>
     public Func<Task<string?>> KeyFilePicker { get; set; } = () => Task.FromResult<string?>(null);
@@ -201,6 +204,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator
     public async Task InitializeAsync()
     {
         await _store.ReloadAsync();
+        await _commands.ReloadAsync();
         Go(Page.Dashboard);
     }
 
@@ -348,6 +352,12 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator
             CredentialsSheet = null;
             WorkspaceSheet = null;
             RestoreOffer = null;
+            CloseCommandSheet();
+            if (Prompt is CriticalConfirmViewModel confirm)
+            {
+                confirm.Cancel();
+                Prompt = null;
+            }
             _ = _clipboard.ClearIfOwnedAsync();
             Lock.Reset();
         }
@@ -437,10 +447,45 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator
         }
 
         var isRdp = endpoint.Protocol == EndpointProtocol.Rdp;
+        if (await ResolveLoginAsync(server, endpoint, userOverride) is not { } login) return null;
+
+        var isSaved = server.Id != Guid.Empty;
+        if (isRdp)
+        {
+            return new RdpSessionViewModel(isSaved ? server.Name : server.Host, server.Environment, isSaved, server.Host,
+                endpoint.Port, login.User, login.Password ?? "", VerifyCertificateAsync, SaveSessionToInventory)
+            {
+                ServerId = server.Id,
+                EndpointId = endpoint.Id,
+            };
+        }
+
+        return new TerminalSessionViewModel(isSaved ? server.Name : server.Host, server.Environment, isSaved,
+            new Infrastructure.Ssh.SshTarget(server.Host, endpoint.Port, login.User), login.ToSshAuth(), VerifyHostKeyAsync, SaveSessionToInventory)
+        {
+            ServerId = server.Id,
+            EndpointId = endpoint.Id,
+            InputGuard = GuardTerminalInputAsync,
+        };
+    }
+
+    private sealed record Login(string User, string? Password, string? PrivateKey, string? Passphrase)
+    {
+        public Infrastructure.Ssh.SshAuth ToSshAuth() => PrivateKey is not null
+            ? new Infrastructure.Ssh.SshAuth(null, PrivateKey, Passphrase)
+            : new Infrastructure.Ssh.SshAuth(Password, null, null);
+    }
+
+    /// <summary>
+    /// Credentials from the endpoint's vault profile; anything missing is asked once (not stored).
+    /// RDP signs in with a password, so a key profile only counts for SSH. Null when cancelled.
+    /// </summary>
+    private async Task<Login?> ResolveLoginAsync(Server server, ServerEndpoint endpoint, string? userOverride)
+    {
+        var isRdp = endpoint.Protocol == EndpointProtocol.Rdp;
         var credential = endpoint.CredentialId is { } id ? _vault.Find(id) : null;
         var user = userOverride ?? credential?.Username;
         var password = credential?.Password;
-        // RDP signs in with a password; a key profile only works for SSH.
         var key = !isRdp && credential?.Kind == Core.Vault.CredentialKind.SshKey ? credential.PrivateKey : null;
         var needPassword = key is null && string.IsNullOrEmpty(password);
         if (needPassword || string.IsNullOrEmpty(user))
@@ -455,27 +500,83 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator
             user = login.User;
             if (needPassword) password = login.Password;
         }
+        return new Login(user!, password, key, key is null ? null : credential!.Passphrase);
+    }
 
-        var isSaved = server.Id != Guid.Empty;
-        if (isRdp)
+    async Task<SshLogin?> ICommandHost.ResolveSshLoginAsync(Server server, ServerEndpoint endpoint) =>
+        await ResolveLoginAsync(server, endpoint, userOverride: null) is { } login
+            ? new SshLogin(new Infrastructure.Ssh.SshTarget(server.Host, endpoint.Port, login.User), login.ToSshAuth())
+            : null;
+
+    Task<bool> ICommandHost.VerifyHostKeyAsync(Infrastructure.Ssh.SshHostKey key) => VerifyHostKeyAsync(key);
+
+    public async Task<bool> ConfirmCriticalAsync(string serverName, string command, Core.Commands.CriticalMatch match, bool isInteractive)
+    {
+        var confirm = new CriticalConfirmViewModel(serverName, command, match, isInteractive);
+        Prompt = confirm;
+        var confirmed = await confirm.Result;
+        if (Prompt == confirm) Prompt = null;
+        return confirmed;
+    }
+
+    /// <summary>Command Center sheets: run, favorite/template editor.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSheet), nameof(ActiveSheet))]
+    public partial object? CommandSheet { get; private set; }
+
+    public void ShowCommandSheet(object? sheet)
+    {
+        if (sheet is not null)
         {
-            return new RdpSessionViewModel(isSaved ? server.Name : server.Host, server.Environment, isSaved, server.Host,
-                endpoint.Port, user!, password ?? "", VerifyCertificateAsync, SaveSessionToInventory)
-            {
-                ServerId = server.Id,
-                EndpointId = endpoint.Id,
-            };
+            Editor = null;
+            QuickConnectSheet = null;
+            CredentialsSheet = null;
+            WorkspaceSheet = null;
+        }
+        CommandSheet = sheet;
+    }
+
+    /// <summary>Closing a run sheet stops its command.</summary>
+    private void CloseCommandSheet()
+    {
+        if (CommandSheet is CommandRunViewModel run) run.Close();
+        CommandSheet = null;
+    }
+
+    /// <summary>
+    /// Enter in an interactive terminal (or a multi-line paste): records the line as interactive
+    /// history and, on Production, asks before sending a critical command. Best effort only: the
+    /// line is read from the screen, so aliases, scripts and full-screen programs get through.
+    /// Returns whether to send the input.
+    /// </summary>
+    internal async Task<bool> GuardTerminalInputAsync(TerminalSessionViewModel session, string text, bool isPaste)
+    {
+        var lines = text.Split('\r', '\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+        var confirmed = false;
+        if (session.IsProduction && lines.Select(l => _commands.Check(l)).FirstOrDefault(m => m is not null) is { } match)
+        {
+            if (!await ConfirmCriticalAsync(session.Title, string.Join("\n", lines), match, isInteractive: true)) return false;
+            confirmed = true;
         }
 
-        var auth = key is not null
-            ? new Infrastructure.Ssh.SshAuth(null, key, credential!.Passphrase)
-            : new Infrastructure.Ssh.SshAuth(password, null, null);
-        return new TerminalSessionViewModel(isSaved ? server.Name : server.Host, server.Environment, isSaved,
-            new Infrastructure.Ssh.SshTarget(server.Host, endpoint.Port, user!), auth, VerifyHostKeyAsync, SaveSessionToInventory)
+        // Lines typed with a leading space stay out of history, as with HISTCONTROL=ignorespace.
+        // Not awaited: Enter must reach the server before any keys typed after it.
+        if (!isPaste && lines.Count == 1 && !text.StartsWith(' '))
+            _ = RecordInteractiveAsync(session, lines[0], confirmed);
+        return true;
+    }
+
+    private async Task RecordInteractiveAsync(TerminalSessionViewModel session, string line, bool confirmed)
+    {
+        try
         {
-            ServerId = server.Id,
-            EndpointId = endpoint.Id,
-        };
+            await _commands.AddHistoryAsync(new Core.Commands.CommandHistoryEntry(0, session.ServerId == Guid.Empty ? null : session.ServerId,
+                session.Title, line, Core.Commands.CommandSource.Interactive, null, confirmed, DateTimeOffset.Now));
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException)
+        {
+            // History is a convenience; never break the terminal on it.
+        }
     }
 
     // --- Workspaces ------------------------------------------------------------------------------
@@ -679,7 +780,12 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator
             case CredentialPromptViewModel login:
                 login.CancelCommand.Execute(null);
                 return;
+            case CriticalConfirmViewModel confirm:
+                confirm.Cancel();
+                Prompt = null;
+                return;
         }
+        CloseCommandSheet();
         Editor = null;
         QuickConnectSheet = null;
         CredentialsSheet = null;

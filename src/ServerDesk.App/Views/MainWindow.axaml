@@ -206,6 +206,9 @@
           <DataTemplate DataType="vm:HostKeyPromptViewModel"><views:HostKeyPromptSheet /></DataTemplate>
           <DataTemplate DataType="vm:CredentialPromptViewModel"><views:CredentialPromptSheet /></DataTemplate>
           <DataTemplate DataType="vm:WorkspaceSaveViewModel"><views:WorkspaceSaveSheet /></DataTemplate>
+          <DataTemplate DataType="vm:CommandRunViewModel"><views:CommandRunSheet /></DataTemplate>
+          <DataTemplate DataType="vm:SavedCommandEditorViewModel"><views:SavedCommandEditorSheet /></DataTemplate>
+          <DataTemplate DataType="vm:CriticalConfirmViewModel"><views:CriticalConfirmSheet /></DataTemplate>
         </ContentControl.DataTemplates>
       </ContentControl>
     </Grid>

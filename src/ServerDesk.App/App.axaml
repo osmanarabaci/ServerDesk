@@ -26,6 +26,6 @@
     <DataTemplate DataType="vm:SftpViewModel"><views:SftpView /></DataTemplate>
     <DataTemplate DataType="vm:DatabasesViewModel"><views:DatabasesView /></DataTemplate>
     <DataTemplate DataType="vm:ContainersViewModel"><views:ContainersView /></DataTemplate>
-    <DataTemplate DataType="vm:CommandsViewModel"><views:CommandsView /></DataTemplate>
+    <DataTemplate DataType="vm:CommandCenterViewModel"><views:CommandsView /></DataTemplate>
   </Application.DataTemplates>
 </Application>

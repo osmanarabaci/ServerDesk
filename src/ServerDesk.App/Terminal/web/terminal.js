@@ -1,6 +1,9 @@
 // Bridge between xterm.js and the host app.
 // Host -> page: window.sd.write(base64), window.sd.paste(text), window.sd.focus(), window.sd.fit()
-// Page -> host: invokeCSharpAction(JSON) with {t: 'ready'|'data'|'resize'|'copy'|'paste'|'renderer', ...}
+// Page -> host: invokeCSharpAction(JSON) with {t: 'ready'|'data'|'enter'|'lines'|'resize'|'copy'|'paste'|'renderer', ...}
+//   'enter' replaces a plain Enter: {line} is the input read from the screen; the host sends '\r'
+//   once it has checked the line (critical commands on Production). 'lines' is input with line
+//   breaks (a paste), held back the same way.
 (function () {
   'use strict';
 
@@ -59,7 +62,47 @@
     return true;
   });
 
-  term.onData((data) => send({ t: 'data', d: data }));
+  // Where the current input began: the cursor position at the first keystroke after a prompt.
+  // Reading the line from the screen (not from keystrokes) covers history recall and tab
+  // completion, and never sees input that is not echoed, such as passwords.
+  let inputStart = null;
+
+  function readInput() {
+    const buffer = term.buffer.active;
+    let end = buffer.baseY + buffer.cursorY;
+    while (buffer.getLine(end + 1) && buffer.getLine(end + 1).isWrapped) end++;
+    if (!inputStart || inputStart.y > end) return '';
+    let text = '';
+    for (let y = inputStart.y; y <= end; y++) {
+      const line = buffer.getLine(y);
+      if (!line) break;
+      if (y > inputStart.y && !line.isWrapped) text += '\n';
+      text += line.translateToString(true, y === inputStart.y ? inputStart.x : 0);
+    }
+    return text;
+  }
+
+  term.onData((data) => {
+    const normal = term.buffer.active.type === 'normal'; // full-screen programs use the alternate buffer
+    if (data === '\r' && normal) {
+      const line = readInput();
+      inputStart = null;
+      send({ t: 'enter', line });
+      return;
+    }
+    if (data.length > 1 && /[\r\n]/.test(data) && normal) {
+      inputStart = null;
+      send({ t: 'lines', d: data });
+      return;
+    }
+    if (data === '\x03' || data === '\x04' || data === '\x0c' || !normal) {
+      inputStart = null; // Ctrl-C, Ctrl-D, Ctrl-L start a fresh prompt
+    } else if (inputStart === null) {
+      const buffer = term.buffer.active;
+      inputStart = { x: buffer.cursorX, y: buffer.baseY + buffer.cursorY };
+    }
+    send({ t: 'data', d: data });
+  });
   term.onBinary((data) => send({ t: 'data', d: data }));
   term.onResize(({ cols, rows }) => send({ t: 'resize', cols, rows }));
 

@@ -83,6 +83,14 @@
     <Setter Property="Opacity" Value="0.9" />
   </Style>
 
+  <!-- Filled red button for confirming a destructive action (design: cfRun) -->
+  <Style Selector="Button.accent.destructive">
+    <Setter Property="Background" Value="{StaticResource DangerBrush}" />
+  </Style>
+  <Style Selector="Button.accent.destructive:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource DangerBrush}" />
+  </Style>
+
   <!-- Borderless button that shows a hover tint (toolbar icons, sidebar toggles) -->
   <Style Selector="Button.ghost">
     <Setter Property="Background" Value="Transparent" />

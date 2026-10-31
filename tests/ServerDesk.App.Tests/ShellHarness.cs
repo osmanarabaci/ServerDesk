@@ -21,16 +21,19 @@ internal sealed class ShellHarness : IAsyncDisposable
         var paths = new AppPaths(_root);
         Database = new SqliteDatabase(paths.Database);
         Store = new InventoryStore(new SqliteInventoryRepository(Database));
+        Commands = new CommandStore(new SqliteCommandRepository(Database));
         Vault = new VaultService(paths);
         Window = new MainWindow { Width = 1280, Height = 800 };
         Clipboard = new ClipboardService(() => Window.Clipboard);
-        Shell = new ShellViewModel(Store, Vault, Clipboard);
+        Shell = new ShellViewModel(Store, Vault, Clipboard, Commands);
         Window.DataContext = Shell;
     }
 
     public SqliteDatabase Database { get; }
 
     public InventoryStore Store { get; }
+
+    public CommandStore Commands { get; }
 
     public VaultService Vault { get; }
 

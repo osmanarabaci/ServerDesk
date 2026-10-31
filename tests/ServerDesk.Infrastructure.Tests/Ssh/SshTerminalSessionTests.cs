@@ -10,12 +10,12 @@ namespace ServerDesk.Infrastructure.Tests.Ssh;
 /// </summary>
 public sealed class SshTerminalSessionTests
 {
-    private const string Host = "127.0.0.1";
-    private const int Port = 2222;
+    internal const string Host = "127.0.0.1";
+    internal const int Port = 2222;
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    private static string? SpikeKeyPath()
+    internal static string? SpikeKeyPath()
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {
@@ -25,7 +25,7 @@ public sealed class SshTerminalSessionTests
         return null;
     }
 
-    private static string RequireServer()
+    internal static string RequireServer()
     {
         var key = SpikeKeyPath();
         Assert.SkipWhen(key is null, "Spike SSH key not found (spikes/TerminalSpike/docker/.keys).");

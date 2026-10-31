@@ -36,7 +36,6 @@ public sealed record Metric(string Label, string Value, string Summary, IBrush C
 
 public sealed record SampleRow(string Icon, string Name, string Size, string Modified);
 
-public sealed record CommandSample(string Name, string Command, string Detail);
 
 public sealed record DatabaseConnection(string Name, string Engine, string Host, IBrush EnvironmentColor, EnvironmentStyle Environment);
 
@@ -223,43 +222,4 @@ public sealed partial class ContainersViewModel : PreviewPageViewModel
 
     [RelayCommand]
     private void Act() => NotYet("Kubernetes ve Docker yönetimi");
-}
-
-public sealed partial class CommandsViewModel : PreviewPageViewModel
-{
-    public CommandsViewModel(IShellNavigator navigator) : base("F3", navigator)
-    {
-        Tab = Tabs[0];
-    }
-
-    public IReadOnlyList<SegmentOption> Tabs { get; } = [new("history", "Geçmiş"), new("favorites", "Favoriler"), new("templates", "Şablonlar")];
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsHistory), nameof(IsFavorites), nameof(IsTemplates))]
-    public partial SegmentOption Tab { get; set; }
-
-    public bool IsHistory => Tab.Key == "history";
-
-    public bool IsFavorites => Tab.Key == "favorites";
-
-    public bool IsTemplates => Tab.Key == "templates";
-
-    public IReadOnlyList<CommandSample> Favorites { get; } =
-    [
-        new("Disk kullanımı", "df -h", ""),
-        new("Nginx durumu", "systemctl status nginx", ""),
-        new("Çalışan container’lar", "docker ps", ""),
-        new("Bellek", "free -h", ""),
-    ];
-
-    public IReadOnlyList<CommandSample> Templates { get; } =
-    [
-        new("Servis logları", "journalctl -u ${servis} -n ${satir} --no-pager", "2 değişken"),
-        new("Servisi yeniden başlat", "sudo systemctl restart ${servis}", "1 değişken"),
-        new("Pod logları", "kubectl logs ${pod} -n ${ns} --tail=${satir}", "3 değişken"),
-        new("Uzak sunucuya ping", "ping -c 4 ${host}", "1 değişken"),
-    ];
-
-    [RelayCommand]
-    private void Run() => NotYet("Komut çalıştırma");
 }

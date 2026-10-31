@@ -1,0 +1,82 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ServerDesk.App.ViewModels"
+             x:Class="ServerDesk.App.Views.CommandRunSheet"
+             x:DataType="vm:CommandRunViewModel">
+  <Border Classes="sheet" Width="620">
+    <StackPanel Spacing="12">
+      <StackPanel Spacing="3">
+        <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="Bold" />
+        <TextBlock Text="Ayrı bir SSH kanalında çalışır; çıktı burada görünür, geçmişe yalnızca komut ve çıkış kodu yazılır."
+                   FontSize="12" Classes="secondary" TextWrapping="Wrap" />
+      </StackPanel>
+
+      <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="9">
+        <TextBlock Classes="formlabel" Text="Komut" VerticalAlignment="Top" Margin="0,6,0,0" />
+        <TextBox Grid.Column="1" x:Name="CommandBox" Classes="field mono" Text="{Binding Command}" IsEnabled="{Binding CanEdit}"
+                 AcceptsReturn="False" PlaceholderText="ör. df -h" />
+        <TextBlock Grid.Row="1" Classes="formlabel" Text="Hedef" />
+        <ComboBox Grid.Row="1" Grid.Column="1" Classes="field" HorizontalAlignment="Stretch" ItemsSource="{Binding Targets}"
+                  SelectedItem="{Binding Target}" IsEnabled="{Binding CanEdit}" PlaceholderText="SSH bağlantısı olan bir sunucu seçin">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:CommandTarget">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <Ellipse Width="7" Height="7" Fill="{Binding Environment.Color}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding Label}" />
+              </StackPanel>
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+      </Grid>
+
+      <ItemsControl ItemsSource="{Binding Variables}" IsVisible="{Binding HasVariables}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:VariableInput">
+            <Grid ColumnDefinitions="110,*" ColumnSpacing="12" Margin="0,0,0,8">
+              <TextBlock Classes="formlabel mono" Text="{Binding Name}" />
+              <TextBox Grid.Column="1" Classes="field" Text="{Binding Value}" />
+            </Grid>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+
+      <Border CornerRadius="7" Padding="12,9" Background="{StaticResource TerminalBrush}">
+        <TextBlock Classes="mono" FontSize="12.5" Foreground="#E6E6E6" TextWrapping="Wrap">
+          <Run Text="$ " Foreground="#5FD38D" /><Run Text="{Binding Preview}" />
+        </TextBlock>
+      </Border>
+
+      <Border CornerRadius="7" Padding="10,7" Background="#1FFF3B30" IsVisible="{Binding IsProductionTarget}">
+        <StackPanel Orientation="Horizontal" Spacing="7">
+          <TextBlock Classes="icon filled" Text="shield" FontSize="15" Foreground="{StaticResource DangerBrush}" />
+          <TextBlock FontSize="12" Foreground="{StaticResource DangerBrush}" VerticalAlignment="Center" Text="Hedef Production — kritik komutlar ayrıca onay ister." />
+        </StackPanel>
+      </Border>
+
+      <Border CornerRadius="7" Background="{StaticResource TerminalBrush}" IsVisible="{Binding HasOutput}" Height="240">
+        <ScrollViewer x:Name="OutputScroll" Padding="12,9">
+          <SelectableTextBlock Classes="mono" FontSize="12" Foreground="#E6E6E6" Text="{Binding Output}" TextWrapping="Wrap" />
+        </ScrollViewer>
+      </Border>
+
+      <TextBlock Text="{Binding Error}" IsVisible="{Binding HasError}" FontSize="12" Foreground="{StaticResource DangerBrush}" TextWrapping="Wrap" />
+
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Classes="ghost" Height="26" Padding="10,0" FontSize="12.5" Command="{Binding AddFavoriteCommand}" ToolTip.Tip="Bu komutu favorilere ekle">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <TextBlock Classes="icon" Text="star" FontSize="15" />
+              <TextBlock Text="Favorilere ekle" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <TextBlock Text="{Binding ResultText}" IsVisible="{Binding HasResult}" Foreground="{Binding ResultColor}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+          <Button Classes="ctl" Height="26" Padding="14,0" FontSize="12.5" Content="Kapat" Command="{Binding CloseCommand}" IsVisible="{Binding !IsRunning}" />
+          <Button Classes="ctl" Height="26" Padding="14,0" FontSize="12.5" Content="Durdur" Command="{Binding AbortCommand}" IsVisible="{Binding IsRunning}" />
+          <Button Classes="accent" Height="26" Padding="16,0" Content="Çalıştır" Command="{Binding RunCommand}" IsDefault="True" IsEnabled="{Binding !IsRunning}" />
+        </StackPanel>
+      </DockPanel>
+    </StackPanel>
+  </Border>
+</UserControl>

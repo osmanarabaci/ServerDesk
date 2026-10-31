@@ -51,11 +51,11 @@ public sealed class WorkspaceRepositoryTests : IAsyncLifetime
         ], At);
 
     [Fact]
-    public async Task Migration_IsAtVersion2()
+    public async Task Migration_IncludesWorkspaces()
     {
-        Assert.Equal(2, SqliteDatabase.LatestVersion);
+        Assert.True(SqliteDatabase.LatestVersion >= 2);
         await using var connection = await _database.OpenAsync(Token);
-        Assert.Equal(2, await SqliteDatabase.UserVersionAsync(connection, Token));
+        Assert.Equal(SqliteDatabase.LatestVersion, await SqliteDatabase.UserVersionAsync(connection, Token));
     }
 
     [Fact]

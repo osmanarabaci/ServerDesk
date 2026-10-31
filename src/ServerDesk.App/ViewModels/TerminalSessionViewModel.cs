@@ -49,6 +49,12 @@ public sealed partial class TerminalSessionViewModel : SessionViewModel
 
     public SshTarget Target => _target;
 
+    /// <summary>
+    /// Checked before Enter (text = the line on screen) or a multi-line paste is sent; returns
+    /// whether to send. Null sends everything as typed.
+    /// </summary>
+    public Func<TerminalSessionViewModel, string, bool, Task<bool>>? InputGuard { get; init; }
+
     protected override string ConnectedText =>
         $"SSH · {_target.Username}@{_target.Host}" + (_target.Port == 22 ? "" : $":{_target.Port}");
 
@@ -93,6 +99,22 @@ public sealed partial class TerminalSessionViewModel : SessionViewModel
     public void Input(string data)
     {
         if (State == SessionState.Connected) _session?.Write(data);
+    }
+
+    /// <summary>Enter was pressed; <paramref name="line"/> is the input read from the screen.</summary>
+    public async Task EnterAsync(string line)
+    {
+        if (State != SessionState.Connected) return;
+        if (InputGuard is null || line.Trim().Length == 0 || await InputGuard(this, line, false)) Input("\r");
+        else _surface?.Focus();
+    }
+
+    /// <summary>Pasted text containing line breaks, which would run as soon as it is sent.</summary>
+    public async Task PasteLinesAsync(string data)
+    {
+        if (State != SessionState.Connected) return;
+        if (InputGuard is null || await InputGuard(this, data, true)) Input(data);
+        else _surface?.Focus();
     }
 
     public void Resize(int columns, int rows)
