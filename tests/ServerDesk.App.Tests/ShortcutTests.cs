@@ -21,6 +21,13 @@ public sealed class ShortcutTests
         return server;
     }
 
+    /// <summary>
+    /// Rendering the Terminal page creates the terminal's web view; WebView2 needs an STA thread and the
+    /// headless test thread is MTA, so these run on macOS (the logic has nothing platform-specific).
+    /// </summary>
+    private static void SkipOnWindows() =>
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "WebView2 cannot start on the headless (MTA) test thread.");
+
     /// <summary>A tab that never connects: sessions connect only when a terminal surface attaches.</summary>
     private static TerminalSessionViewModel OpenTab(ShellHarness app, Server server, string title)
     {
@@ -49,6 +56,7 @@ public sealed class ShortcutTests
     [AvaloniaFact]
     public async Task CommandW_AsksBeforeClosingTheTab()
     {
+        SkipOnWindows();
         await using var app = await ShellHarness.StartAsync();
         var server = await AddServerAsync(app, "WEB-01");
         var first = OpenTab(app, server, "WEB-01");
@@ -94,6 +102,7 @@ public sealed class ShortcutTests
     [AvaloniaFact]
     public async Task CommandT_OpensAnotherTabToTheSameServer()
     {
+        SkipOnWindows();
         await using var app = await ShellHarness.StartAsync();
         var server = await AddServerAsync(app, "WEB-01");
         OpenTab(app, server, "WEB-01");
