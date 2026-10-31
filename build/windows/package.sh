@@ -5,7 +5,7 @@
 #   build/windows/package.sh 0.2.0
 #
 # FreeRDP comes from the CI artifact "freerdp-win-x64" (job "FreeRDP (Windows)"):
-#   FREERDP_WIN_DIR=<unzipped artifact folder>   or   gh (GitHub CLI, signed in) to download the latest one.
+#   FREERDP_WIN_DIR=<unzipped artifact folder>   or   gh (GitHub CLI, signed in) to download it from this commit's CI run.
 # SERVERDESK_UPDATE_FEED (optional): GitHub repo the app checks for updates.
 set -eu
 VERSION="${1:?usage: package.sh <version>}"
@@ -16,7 +16,9 @@ FREERDP="${FREERDP_WIN_DIR:-$ROOT/artifacts/freerdp-win-x64}"
 
 if [ ! -f "$FREERDP/sdfreerdp.dll" ]; then
   command -v gh >/dev/null || { echo "Set FREERDP_WIN_DIR to the unzipped freerdp-win-x64 artifact, or install and sign in to gh." >&2; exit 1; }
-  RUN=$(gh run list --workflow ci.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+  # The green CI run of this commit, so the FreeRDP build matches the source being released.
+  RUN=$(gh run list --workflow ci.yml --commit "$(git -C "$ROOT" rev-parse HEAD)" --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+  [ -n "$RUN" ] || { echo "No successful CI run for this commit; push it and wait for CI." >&2; exit 1; }
   rm -rf "$FREERDP" && gh run download "$RUN" --name freerdp-win-x64 --dir "$FREERDP"
 fi
 
