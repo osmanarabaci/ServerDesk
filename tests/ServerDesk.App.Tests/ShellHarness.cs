@@ -23,9 +23,10 @@ internal sealed class ShellHarness : IAsyncDisposable
         Store = new InventoryStore(new SqliteInventoryRepository(Database));
         Commands = new CommandStore(new SqliteCommandRepository(Database));
         Vault = new VaultService(paths);
+        Health = new HealthMonitor(new SqliteHealthRepository(Database), Store, Vault) { AutoScan = false };
         Window = new MainWindow { Width = 1280, Height = 800 };
         Clipboard = new ClipboardService(() => Window.Clipboard);
-        Shell = new ShellViewModel(Store, Vault, Clipboard, Commands);
+        Shell = new ShellViewModel(Store, Vault, Clipboard, Commands, Health);
         Window.DataContext = Shell;
     }
 
@@ -34,6 +35,8 @@ internal sealed class ShellHarness : IAsyncDisposable
     public InventoryStore Store { get; }
 
     public CommandStore Commands { get; }
+
+    public HealthMonitor Health { get; }
 
     public VaultService Vault { get; }
 

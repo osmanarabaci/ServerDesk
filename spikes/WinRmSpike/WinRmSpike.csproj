@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- F3 spike: NTLM-encrypted WinRM (HTTP 5985) from macOS, running the health script. Not part of ServerDesk.slnx. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>WinRmSpike</RootNamespace>
+    <AnalysisLevel>latest-minimum</AnalysisLevel>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- macOS/Linux: use .NET's managed NTLM (GSSAPI on macOS has no NTLM sealing). -->
+    <RuntimeHostConfigurationOption Include="System.Net.Security.UseManagedNtlm" Value="true" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/ServerDesk.Core/ServerDesk.Core.csproj" />
+  </ItemGroup>
+</Project>

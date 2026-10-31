@@ -3,22 +3,27 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ServerDesk.App.Presentation;
 using ServerDesk.App.Services;
+using Avalonia.Media;
+using ServerDesk.Core.Health;
 using ServerDesk.Core.Inventory;
 
 namespace ServerDesk.App.ViewModels;
 
 public sealed record EndpointRow(string Icon, string Label, string Detail, ServerEndpoint? Endpoint);
 
-/// <summary>Server detail page: header, connections, health (F3), services (F3) and the record card.</summary>
+/// <summary>Server detail page: header, connections, health, services and the record card.</summary>
 public sealed partial class ServerDetailViewModel : ObservableObject
 {
     private readonly InventoryStore _store;
     private readonly IShellNavigator _navigator;
     private readonly VaultService? _vault;
+    private readonly HealthMonitor? _health;
 
-    public ServerDetailViewModel(InventoryStore store, IShellNavigator navigator, Guid serverId, VaultService? vault = null)
+    public ServerDetailViewModel(InventoryStore store, IShellNavigator navigator, Guid serverId, VaultService? vault = null, HealthMonitor? health = null)
     {
         _vault = vault;
+        _health = health;
+        if (health is not null) health.Changed += (_, _) => RefreshHealth();
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(navigator);
         _store = store;
@@ -29,6 +34,46 @@ public sealed partial class ServerDetailViewModel : ObservableObject
     }
 
     public Guid ServerId { get; }
+
+    private HealthSample? Health => _health?.Latest(ServerId);
+
+    public IBrush StatusBrush => HealthStyle.StatusBrush(Health);
+
+    public string StatusText => HealthStyle.StatusText(Health);
+
+    public IReadOnlyList<HealthBar> HealthBars => HealthStyle.Bars(Health);
+
+    public IReadOnlyList<SparkBar> CpuHistory => HealthStyle.Spark(_health?.History(ServerId) ?? [], DateTimeOffset.Now);
+
+    public bool HasCpuHistory => CpuHistory.Any(b => b.Height > 0);
+
+    public string UptimeText => Health is { Uptime: { } up }
+        ? $"Uptime {HealthStyle.Uptime(up)}" + (Health.Load1 is { } load ? $" · load {load.ToString("0.00", CultureInfo.InvariantCulture)}" : "")
+        : "Uptime — · load —";
+
+    public string HealthNote => Health switch
+    {
+        null => "Henüz kontrol edilmedi.",
+        { HasMetrics: true } => $"Son kontrol {HealthStyle.Ago(Health.At, DateTimeOffset.Now)}" +
+            (Health.DiskMount is { } mount ? $" · en dolu disk {mount}" : ""),
+        _ => $"{HealthStyle.Ago(Health.At, DateTimeOffset.Now)}: {Health.Note}",
+    };
+
+    public bool IsChecking => _health?.IsChecking(ServerId) == true;
+
+    private void RefreshHealth()
+    {
+        foreach (var name in new[] { nameof(StatusBrush), nameof(StatusText), nameof(HealthBars), nameof(CpuHistory), nameof(HasCpuHistory),
+                     nameof(UptimeText), nameof(HealthNote), nameof(IsChecking) })
+            OnPropertyChanged(name);
+    }
+
+    [RelayCommand]
+    private async Task CheckHealthAsync()
+    {
+        if (_health is null || _store.Find(ServerId) is not { } server) return;
+        if (await _health.CheckAsync(server) is null) _navigator.ShowToast("Kasa kilitli ya da kontrol zaten sürüyor.");
+    }
 
     [ObservableProperty]
     public partial ServerRowViewModel? Row { get; private set; }

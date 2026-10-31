@@ -143,6 +143,8 @@ public sealed class SftpTests
 
         Assert.Equal(2, f.Sftp.Transfers.Count);
         Assert.All(f.Sftp.Transfers, t => Assert.Equal((TransferState.Done, "✓ SHA-256 doğrulandı"), (t.State, t.StatusText)));
+        // The pane refreshes after the queue empties; wait for it rather than for the transfers.
+        await WaitAsync(f.App, () => f.Sftp.RemoteEntries.Count == 2);
         Assert.Equal(["alt", "rapor ğüş.txt"], f.Sftp.RemoteEntries.Select(e => e.Name));
         f.App.Snapshot("60-sftp");
 
@@ -162,7 +164,7 @@ public sealed class SftpTests
         await WaitAsync(f.App, () => f.Sftp.Transfers.All(t => !t.IsActive));
         Assert.Equal(File.ReadAllText(f.LocalPath("kaynak", "alt", "derin.txt")), File.ReadAllText(f.LocalPath("hedef", "alt", "derin.txt")));
         Assert.Equal("✓ SHA-256 doğrulandı", f.Sftp.Transfers[^1].StatusText);
-        Assert.Contains(f.Sftp.LocalEntries, e => e.Name == "alt" && e.IsDirectory);
+        await WaitAsync(f.App, () => f.Sftp.LocalEntries.Any(e => e.Name == "alt" && e.IsDirectory));
 
         // Delete outside Production: a plain confirmation, no typing.
         var deleting = f.Sftp.DeleteRemoteCommand.ExecuteAsync(new List<FileRow> { f.Sftp.RemoteEntries.Single(e => e.Name == "rapor ğüş.txt") });
@@ -194,7 +196,8 @@ public sealed class SftpTests
         await overwrite;
         await WaitAsync(f.App, () => f.Sftp.Transfers.All(t => !t.IsActive));
         Assert.Equal(TransferState.Done, f.Sftp.Transfers[^1].State);
-        Assert.Equal(System.Text.Encoding.UTF8.GetByteCount("yeni içerik"), f.Sftp.RemoteEntries.Single().Size);
+        var size = System.Text.Encoding.UTF8.GetByteCount("yeni içerik");
+        await WaitAsync(f.App, () => f.Sftp.RemoteEntries.SingleOrDefault()?.Size == size);
 
         // Esc on the Production delete confirmation keeps the file.
         var deleting = f.Sftp.DeleteRemoteCommand.ExecuteAsync(new List<FileRow> { f.Sftp.RemoteEntries.Single() });

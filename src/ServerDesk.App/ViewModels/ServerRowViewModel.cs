@@ -1,4 +1,6 @@
+using Avalonia.Media;
 using ServerDesk.App.Presentation;
+using ServerDesk.Core.Health;
 using ServerDesk.Core.Inventory;
 
 namespace ServerDesk.App.ViewModels;
@@ -6,8 +8,10 @@ namespace ServerDesk.App.ViewModels;
 /// <summary>One row in the server list and the data behind the selection panel.</summary>
 public sealed class ServerRowViewModel
 {
-    public ServerRowViewModel(Server server, string groupPath, string tags, bool isAlternate, Func<Guid?, string?>? credentialName = null)
+    public ServerRowViewModel(Server server, string groupPath, string tags, bool isAlternate, Func<Guid?, string?>? credentialName = null,
+        HealthSample? health = null)
     {
+        Health = health;
         _credentialName = credentialName ?? (_ => null);
         ArgumentNullException.ThrowIfNull(server);
         Server = server;
@@ -41,8 +45,24 @@ public sealed class ServerRowViewModel
 
     public bool IsAlternate { get; }
 
-    /// <summary>Health data arrives in F3; until then the column shows a dash.</summary>
-    public string Cpu => "—";
+    /// <summary>The latest health check, or null when the server has not been checked yet.</summary>
+    public HealthSample? Health { get; }
+
+    public string Cpu => Health?.Cpu is { } cpu ? $"%{cpu:0}" : "—";
+
+    public IBrush StatusBrush => HealthStyle.StatusBrush(Health);
+
+    public string StatusText => HealthStyle.StatusText(Health);
+
+    public IReadOnlyList<HealthBar> HealthBars => HealthStyle.Bars(Health);
+
+    /// <summary>Why metrics are missing, or when they were taken.</summary>
+    public string HealthNote => Health switch
+    {
+        null => "Henüz kontrol edilmedi. Kasa açıkken 5 dakikada bir taranır.",
+        { HasMetrics: true } => "Son kontrol " + HealthStyle.Ago(Health.At, DateTimeOffset.Now),
+        _ => Health.Note ?? "",
+    };
 
     public bool IsWindows => Server.Os == ServerOs.Windows;
 

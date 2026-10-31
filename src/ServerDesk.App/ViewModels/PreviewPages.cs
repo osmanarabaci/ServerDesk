@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ServerDesk.App.Presentation;
 using ServerDesk.App.Services;
+using ServerDesk.Core.Health;
 using ServerDesk.Core.Inventory;
 
 namespace ServerDesk.App.ViewModels;
@@ -42,48 +43,102 @@ public sealed record ContainerRow(string Name, string Status, IBrush StatusColor
 
 public sealed record ServerOption(Guid Id, string Name, EnvironmentStyle Environment, string Host);
 
-public sealed partial class DashboardViewModel : PreviewPageViewModel
+/// <summary>A server that needs attention (design: attention rows).</summary>
+public sealed record AttentionItem(Guid ServerId, string Name, EnvironmentStyle Environment, string Issue, IBrush IssueColor, string Detail);
+
+/// <summary>Dashboard (design: metrics, "Dikkat gerektirenler", recent connections, workspaces).</summary>
+public sealed partial class DashboardViewModel : ObservableObject
 {
     private readonly InventoryStore _store;
-
+    private readonly IShellNavigator _navigator;
+    private readonly HealthMonitor _health;
     private readonly Func<int> _openSessions;
 
-    public DashboardViewModel(InventoryStore store, IShellNavigator navigator, Func<int>? openSessions = null) : base("F3", navigator)
+    public DashboardViewModel(InventoryStore store, IShellNavigator navigator, HealthMonitor health, Func<int>? openSessions = null)
     {
         ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(navigator);
+        ArgumentNullException.ThrowIfNull(health);
         _store = store;
+        _navigator = navigator;
+        _health = health;
         _openSessions = openSessions ?? (() => 0);
         _store.Changed += (_, _) => Refresh();
+        _health.Changed += (_, _) => Refresh();
     }
 
-    public void Refresh() => OnPropertyChanged(nameof(Metrics));
+    public void Refresh()
+    {
+        OnPropertyChanged(nameof(Metrics));
+        OnPropertyChanged(nameof(Attention));
+        OnPropertyChanged(nameof(HasAttention));
+        OnPropertyChanged(nameof(ScanText));
+        OnPropertyChanged(nameof(IsScanning));
+    }
+
+    private static string Count(int value) => value.ToString(System.Globalization.CultureInfo.CurrentCulture);
 
     public IReadOnlyList<Metric> Metrics
     {
         get
         {
             var s = _store.Snapshot;
+            var latest = s.Servers.Select(x => _health.Latest(x.Id)).OfType<HealthSample>().ToList();
+            var online = latest.Count(h => h.Status is HealthStatus.Online or HealthStatus.Warning);
+            var warning = latest.Count(h => h.Status == HealthStatus.Warning);
+            var unreachable = latest.Count(h => h.Status == HealthStatus.Unreachable);
             return
             [
-                new("Sunucular", s.Servers.Count.ToString(System.Globalization.CultureInfo.CurrentCulture),
+                new("Sunucular", Count(s.Servers.Count),
                     $"{s.Groups.Count(g => g.ParentId is null)} ana grup · {s.Servers.Count(x => x.IsFavorite)} favori",
                     new SolidColorBrush(Color.Parse("#007AFF")), Page.Servers),
-                new("Çevrimiçi", "—", "Sağlık izleme F3’te", new SolidColorBrush(Color.Parse("#34C759")), Page.Servers),
-                new("Production", s.Servers.Count(x => x.Environment == ServerEnvironment.Production).ToString(System.Globalization.CultureInfo.CurrentCulture),
+                new("Çevrimiçi", latest.Count == 0 ? "—" : Count(online),
+                    latest.Count == 0 ? "Henüz tarama yok" : $"{warning} eşik aşıldı · {unreachable} erişilemiyor",
+                    new SolidColorBrush(Color.Parse("#34C759")), Page.Servers),
+                new("Production", Count(s.Servers.Count(x => x.Environment == ServerEnvironment.Production)),
                     "Kritik komutlar onay ister", EnvironmentStyle.Production.Color, Page.Servers),
-                new("Açık oturum", _openSessions().ToString(System.Globalization.CultureInfo.CurrentCulture), "SSH · RDP F2’de",
+                new("Açık oturum", Count(_openSessions()), "SSH ve RDP oturumları",
                     new SolidColorBrush(Color.Parse("#AF52DE")), Page.Terminal),
             ];
         }
     }
 
+    /// <summary>Unreachable servers first, then exceeded thresholds; Production before the rest.</summary>
+    public IReadOnlyList<AttentionItem> Attention =>
+        _store.Snapshot.Servers
+            .Select(server => (server, sample: _health.Latest(server.Id)))
+            .Where(x => x.sample is not null && HealthRules.Issue(x.sample) is not null)
+            .OrderByDescending(x => x.sample!.Status == HealthStatus.Unreachable)
+            .ThenByDescending(x => x.server.Environment == ServerEnvironment.Production)
+            .ThenBy(x => x.server.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Take(12)
+            .Select(x => new AttentionItem(x.server.Id, x.server.Name, EnvironmentStyle.For(x.server.Environment), HealthRules.Issue(x.sample!)!,
+                HealthStyle.StatusBrush(x.sample), HealthStyle.Ago(x.sample!.At, DateTimeOffset.Now)))
+            .ToList();
+
+    public bool HasAttention => Attention.Count > 0;
+
+    public bool IsScanning => _health.IsScanning;
+
+    public string ScanText => _health.IsScanning
+        ? $"Taranıyor · {HealthMonitor.Parallelism} eşzamanlı kontrol"
+        : _health.LastScanAt is { } at ? $"Son tarama {HealthStyle.Ago(at, DateTimeOffset.Now)} · {HealthMonitor.Parallelism} eşzamanlı kontrol" : "Henüz tarama yok";
+
+    [RelayCommand]
+    private Task ScanNowAsync() => _health.ScanAllAsync();
+
+    [RelayCommand]
+    private void OpenAttention(AttentionItem? item)
+    {
+        if (item is not null) _navigator.OpenDetail(item.ServerId);
+    }
+
     [RelayCommand]
     private void Open(Metric? metric)
     {
-        if (metric is not null && Navigator is ShellViewModel shell) shell.Go(metric.Target);
+        if (metric is not null && _navigator is ShellViewModel shell) shell.Go(metric.Target);
     }
 }
-
 
 public sealed partial class DatabasesViewModel : PreviewPageViewModel
 {

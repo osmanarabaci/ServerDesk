@@ -34,17 +34,20 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
 {
     private readonly InventoryStore _store;
     private readonly CommandStore _commands;
+    private readonly HealthMonitor _health;
     private readonly VaultService _vault;
     private readonly ClipboardService _clipboard;
     private readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromSeconds(2.6) };
     private Page _previousPage = Page.Servers;
     private bool _syncingNav;
 
-    public ShellViewModel(InventoryStore store, VaultService vault, ClipboardService clipboard, CommandStore commands)
+    public ShellViewModel(InventoryStore store, VaultService vault, ClipboardService clipboard, CommandStore commands, HealthMonitor health)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(commands);
+        ArgumentNullException.ThrowIfNull(health);
         _commands = commands;
+        _health = health;
         ArgumentNullException.ThrowIfNull(vault);
         ArgumentNullException.ThrowIfNull(clipboard);
         _store = store;
@@ -53,14 +56,14 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
         _vault.CredentialsChanged += (_, _) => UpdateVaultText();
 
         Lock = new LockViewModel(vault);
-        Servers = new ServersViewModel(store, this, vault);
+        Servers = new ServersViewModel(store, this, vault, health);
         Terminal = new TerminalViewModel(this);
         PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(HasSheet) or nameof(IsLocked))
                 Terminal.IsObscured = HasSheet || IsLocked;
         };
-        Dashboard = new DashboardViewModel(store, this, () => Terminal.OpenCount);
+        Dashboard = new DashboardViewModel(store, this, health, () => Terminal.OpenCount);
         Terminal.Sessions.CollectionChanged += (_, _) =>
         {
             UpdateTitle();
@@ -205,6 +208,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
     {
         await _store.ReloadAsync();
         await _commands.ReloadAsync();
+        await _health.LoadAsync();
         Go(Page.Dashboard);
     }
 
@@ -263,7 +267,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
 
     public void OpenDetail(Guid serverId)
     {
-        CurrentContent = new ServerDetailViewModel(_store, this, serverId, _vault);
+        CurrentContent = new ServerDetailViewModel(_store, this, serverId, _vault, _health);
         CurrentPage = Page.Detail;
         SyncNav(Page.Detail);
         Servers.Select(serverId);
@@ -360,6 +364,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
             RestoreOffer = null;
             CloseCommandSheet();
             Sftp.Disconnect();
+            _health.Stop();
             if (Prompt is IPrompt pending)
             {
                 pending.Cancel();
@@ -368,7 +373,11 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
             _ = _clipboard.ClearIfOwnedAsync();
             Lock.Reset();
         }
-        else if (!_restoreOffered && Terminal.Sessions.Count == 0 && _store.LastLayout is { Items.Count: > 0 } last)
+        else
+        {
+            _health.Start();
+        }
+        if (!IsLocked && !_restoreOffered && Terminal.Sessions.Count == 0 && _store.LastLayout is { Items.Count: > 0 } last)
         {
             // Offer once per launch; connections only open when the user accepts.
             _restoreOffered = true;

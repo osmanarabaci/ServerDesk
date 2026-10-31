@@ -7,6 +7,10 @@
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
   <ItemGroup>
+    <!-- WinRM health checks need NTLM message encryption; macOS GSSAPI has no NTLM, so use .NET's managed NTLM. -->
+    <RuntimeHostConfigurationOption Include="System.Net.Security.UseManagedNtlm" Value="true" />
+  </ItemGroup>
+  <ItemGroup>
     <AvaloniaResource Include="Assets/**" Exclude="Assets/**/*.md" />
     <None Remove="Terminal/web/**" />
     <InternalsVisibleTo Include="ServerDesk.App.Tests" />
