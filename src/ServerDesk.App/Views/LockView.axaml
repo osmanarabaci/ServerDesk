@@ -40,6 +40,8 @@
       <TextBlock Text="ServerDesk" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,18,0,0" />
       <TextBlock Text="{Binding Prompt}" FontSize="12.5" Classes="secondary" HorizontalAlignment="Center" Margin="0,4,0,0" />
 
+      <TextBlock Text="{Binding Notice}" IsVisible="{Binding HasNotice}" FontSize="12" Classes="secondary" HorizontalAlignment="Center"
+                 TextAlignment="Center" TextWrapping="Wrap" MaxWidth="320" Margin="0,14,0,0" />
       <Border Classes="pillbox" Classes.error="{Binding HasError}" Margin="0,20,0,0">
         <Grid ColumnDefinitions="*,Auto">
           <TextBox x:Name="PasswordBox" Classes="pill" Text="{Binding Password}" PlaceholderText="Ana parola" />

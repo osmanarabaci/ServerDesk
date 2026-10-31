@@ -191,6 +191,9 @@
             <Button Classes="ghost icon" Height="28" Command="{Binding ToggleThemeCommand}" ToolTip.Tip="Görünümü değiştir">
               <TextBlock Classes="icon" Text="{Binding ThemeIcon}" />
             </Button>
+            <Button Classes="ghost icon" Height="28" Command="{Binding OpenSettingsCommand}" ToolTip.Tip="Ayarlar (⌘,)">
+              <TextBlock Classes="icon" Text="settings" />
+            </Button>
           </StackPanel>
           <Panel />
         </DockPanel>
@@ -252,6 +255,7 @@
           <DataTemplate DataType="vm:NamePromptViewModel"><views:NamePromptSheet /></DataTemplate>
           <DataTemplate DataType="vm:ConflictPromptViewModel"><views:ConflictPromptSheet /></DataTemplate>
           <DataTemplate DataType="vm:ShortcutsViewModel"><views:ShortcutsSheet /></DataTemplate>
+          <DataTemplate DataType="vm:SettingsViewModel"><views:SettingsSheet /></DataTemplate>
         </ContentControl.DataTemplates>
       </ContentControl>
     </Grid>

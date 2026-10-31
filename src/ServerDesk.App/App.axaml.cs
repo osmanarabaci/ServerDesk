@@ -12,6 +12,7 @@ using ServerDesk.Core;
 using ServerDesk.Core.Commands;
 using ServerDesk.Core.Health;
 using ServerDesk.Core.Inventory;
+using ServerDesk.Core.Settings;
 using ServerDesk.Infrastructure;
 using ServerDesk.Infrastructure.Inventory;
 
@@ -36,7 +37,6 @@ public sealed partial class App : Application
             _services.GetRequiredService<SqliteDatabase>().MigrateAsync().GetAwaiter().GetResult();
 
             var shell = _services.GetRequiredService<ShellViewModel>();
-            shell.IsDark = ActualThemeVariant == ThemeVariant.Dark;
             desktop.MainWindow = new MainWindow { DataContext = shell };
             desktop.MainWindow.Opened += async (_, _) => await shell.InitializeAsync();
             var services = _services;
@@ -66,6 +66,8 @@ public sealed partial class App : Application
         services.AddSingleton<IKubeContextRepository, SqliteKubeContextRepository>();
         services.AddSingleton<IRecentConnectionRepository, SqliteRecentConnectionRepository>();
         services.AddSingleton<RecentConnectionsService>();
+        services.AddSingleton<ISettingsRepository, SqliteSettingsRepository>();
+        services.AddSingleton<SettingsService>();
         services.AddSingleton<VaultService>();
         services.AddSingleton(sp => new ClipboardService(() =>
             (Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow?.Clipboard));

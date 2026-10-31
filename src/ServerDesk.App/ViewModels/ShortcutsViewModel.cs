@@ -27,6 +27,7 @@ public sealed partial class ShortcutsViewModel : IPrompt<bool>
                 new($"{shift}{c}K", "Kimlik profilleri"),
                 new($"{c}L", "Kasayı kilitle"),
                 new(mac ? "⌃⌘S" : "Ctrl+Alt+S", "Kenar çubuğunu aç / kapat"),
+                new($"{c},", "Ayarlar"),
                 new($"{c}/", "Bu liste"),
                 new("Esc", "Pencereyi kapat / vazgeç"),
             ]),

@@ -13,6 +13,10 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         AddHandler(KeyDownEvent, OnShortcut, RoutingStrategies.Tunnel);
+        // Any use of the window postpones the auto-lock (the terminal reports its own keys).
+        AddHandler(KeyDownEvent, (_, _) => Shell?.NoteActivity(), RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(PointerMovedEvent, (_, _) => Shell?.NoteActivity(), RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(PointerWheelChangedEvent, (_, _) => Shell?.NoteActivity(), RoutingStrategies.Tunnel, handledEventsToo: true);
         DragDrop.AddDragOverHandler(GroupList, OnGroupDragOver);
         DragDrop.AddDropHandler(GroupList, OnGroupDrop);
         DataContextChanged += (_, _) =>
@@ -117,6 +121,8 @@ public sealed partial class MainWindow : Window
         // By the typed character: "/" is Shift+7 on a Turkish keyboard.
         if (symbol == "/")
             _ = shell.ShowShortcutsAsync();
+        else if (symbol == "," || key == Key.OemComma)
+            _ = shell.OpenSettingsCommand.ExecuteAsync(null);
         else if (shell.HasSheet)
             return false; // the rest acts on the window behind an open sheet
         else if (key == Key.K && mods.HasFlag(KeyModifiers.Shift))

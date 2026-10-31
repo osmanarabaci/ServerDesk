@@ -1,0 +1,75 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ServerDesk.App.ViewModels"
+             x:Class="ServerDesk.App.Views.SettingsSheet"
+             x:DataType="vm:SettingsViewModel">
+  <Border Classes="sheet" Width="480">
+    <StackPanel Spacing="16">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Classes="ctl" Height="26" Padding="14,0" Content="Kapat" Command="{Binding CancelCommand}" IsDefault="True" />
+        <StackPanel Spacing="2">
+          <TextBlock Text="Ayarlar" FontSize="15" FontWeight="Bold" />
+          <TextBlock Text="Değişiklikler hemen uygulanır." FontSize="12" Classes="secondary" />
+        </StackPanel>
+      </DockPanel>
+
+      <StackPanel Spacing="8">
+        <TextBlock Classes="section" Text="Güvenlik" />
+        <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="8">
+          <TextBlock Classes="formlabel" Text="Kasayı kilitle" />
+          <ComboBox Grid.Column="1" Classes="field" ItemsSource="{Binding AutoLockChoices}" SelectedItem="{Binding AutoLock}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:MinutesChoice"><TextBlock Text="{Binding Label}" /></DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <CheckBox Grid.Row="1" Grid.Column="1" IsChecked="{Binding LockOnSleep}"
+                    Content="Uyku ya da ekran kilidinde de kilitle" FontSize="12.5" />
+        </Grid>
+        <TextBlock Text="İşlem yapılmazsa bu sürenin sonunda kasa kilitlenir; açık oturumlar sürer, yeni bağlantı için kasa açılmalıdır."
+                   FontSize="11.5" Classes="tertiary" TextWrapping="Wrap" Margin="182,0,0,0" />
+      </StackPanel>
+
+      <StackPanel Spacing="8">
+        <TextBlock Classes="section" Text="Görünüm" />
+        <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="8">
+          <TextBlock Classes="formlabel" Text="Tema" />
+          <ListBox Grid.Column="1" Classes="seg" HorizontalAlignment="Left" ItemsSource="{Binding ThemeChoices}" SelectedItem="{Binding Theme}">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:ThemeOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <TextBlock Grid.Row="1" Classes="formlabel" Text="Terminal yazı boyutu" />
+          <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="*,52" ColumnSpacing="10">
+            <Slider Minimum="{Binding MinFontSize}" Maximum="{Binding MaxFontSize}" TickFrequency="0.5" IsSnapToTickEnabled="True"
+                    Value="{Binding FontSize}" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="{Binding FontSizeText}" FontSize="12" VerticalAlignment="Center" TextAlignment="Right" />
+          </Grid>
+        </Grid>
+      </StackPanel>
+
+      <StackPanel Spacing="8">
+        <TextBlock Classes="section" Text="Sağlık" />
+        <Grid ColumnDefinitions="170,*" ColumnSpacing="12">
+          <TextBlock Classes="formlabel" Text="Otomatik tarama" />
+          <ComboBox Grid.Column="1" Classes="field" ItemsSource="{Binding HealthChoices}" SelectedItem="{Binding HealthInterval}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:MinutesChoice"><TextBlock Text="{Binding Label}" /></DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+        </Grid>
+      </StackPanel>
+
+      <StackPanel Spacing="8">
+        <TextBlock Classes="section" Text="Güncelleme" />
+        <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="8">
+          <TextBlock Classes="formlabel" Text="{Binding VersionText}" Grid.ColumnSpan="2" HorizontalAlignment="Left" />
+          <CheckBox Grid.Row="1" IsChecked="{Binding UpdateChecks}" IsEnabled="{Binding CanUpdate}" Content="Güncellemeleri denetle" FontSize="12.5" />
+          <Button Grid.Row="1" Grid.Column="1" Classes="ctl" Height="26" Padding="12,0" HorizontalAlignment="Left" Content="Şimdi denetle"
+                  Command="{Binding CheckNowCommand}" IsEnabled="{Binding CanUpdate}" />
+        </Grid>
+        <TextBlock Text="Açılışta ve uygulama açıkken 6 saatte bir yayın sayfasına bakılır; kurulum her zaman size sorulur."
+                   FontSize="11.5" Classes="tertiary" TextWrapping="Wrap" />
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</UserControl>

@@ -42,6 +42,13 @@ public sealed partial class LockViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(HasError))]
     public partial string Error { get; set; } = "";
 
+    /// <summary>Why the vault locked by itself (auto-lock); empty after a manual lock.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNotice))]
+    public partial string Notice { get; set; } = "";
+
+    public bool HasNotice => Notice.Length > 0;
+
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SubmitCommand))]
     public partial bool IsBusy { get; set; }

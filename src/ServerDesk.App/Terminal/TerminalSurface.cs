@@ -43,6 +43,36 @@ public sealed class TerminalSurface : ContentControl, ITerminalSurface
         }
     }
 
+    private ShellViewModel? Shell => TopLevel.GetTopLevel(this)?.DataContext as ShellViewModel;
+
+    private ShellViewModel? _watched;
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        _watched = Shell;
+        if (_watched is not null) _watched.PropertyChanged += OnShellPropertyChanged;
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        if (_watched is not null) _watched.PropertyChanged -= OnShellPropertyChanged;
+        _watched = null;
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    private void OnShellPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ShellViewModel.TerminalFontSize)) ApplyFontSize();
+    }
+
+    /// <summary>Ayarlar › Terminal yazı boyutu.</summary>
+    private void ApplyFontSize()
+    {
+        if (_ready && Shell is { } shell)
+            _ = _webView.InvokeScript($"sd.setFontSize({shell.TerminalFontSize.ToString(System.Globalization.CultureInfo.InvariantCulture)})");
+    }
+
     private void OnWebMessage(object? sender, WebMessageReceivedEventArgs e)
     {
         if (e.Body is null || _session is not { } session) return;
@@ -52,9 +82,11 @@ public sealed class TerminalSurface : ContentControl, ITerminalSurface
         {
             case "ready":
                 _ready = true;
+                ApplyFontSize();
                 session.Attach(this, msg.GetProperty("cols").GetInt32(), msg.GetProperty("rows").GetInt32());
                 break;
             case "data":
+                Shell?.NoteActivity(); // keys typed here never reach the window
                 session.Input(msg.GetProperty("d").GetString() ?? "");
                 break;
             case "enter":
@@ -88,6 +120,7 @@ public sealed class TerminalSurface : ContentControl, ITerminalSurface
             "Tab" => Key.Tab,
             "BracketLeft" => Key.OemOpenBrackets,
             "BracketRight" => Key.OemCloseBrackets,
+            "Comma" => Key.OemComma,
             _ when code.StartsWith("Key", StringComparison.Ordinal) && code.Length == 4 => Key.A + (code[3] - 'A'),
             _ when code.StartsWith("Digit", StringComparison.Ordinal) && code.Length == 6 => Key.D0 + (code[5] - '0'),
             _ => null,

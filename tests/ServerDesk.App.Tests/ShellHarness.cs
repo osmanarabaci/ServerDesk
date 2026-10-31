@@ -27,7 +27,10 @@ internal sealed class ShellHarness : IAsyncDisposable
         Window = new MainWindow { Width = 1280, Height = 800 };
         Clipboard = new ClipboardService(() => Window.Clipboard);
         Recent = new RecentConnectionsService(new SqliteRecentConnectionRepository(Database));
-        Shell = new ShellViewModel(Store, Vault, Clipboard, Commands, Health, new SqliteKubeContextRepository(Database), recent: Recent);
+        Settings = new SettingsService(new SqliteSettingsRepository(Database));
+        // No auto-lock: the test machine's screen lock must not lock the vault mid-test (AutoLockTests drive it themselves).
+        Shell = new ShellViewModel(Store, Vault, Clipboard, Commands, Health, new SqliteKubeContextRepository(Database), recent: Recent,
+            settings: Settings, autoLock: false);
         Window.DataContext = Shell;
     }
 
@@ -40,6 +43,8 @@ internal sealed class ShellHarness : IAsyncDisposable
     public HealthMonitor Health { get; }
 
     public RecentConnectionsService Recent { get; }
+
+    public SettingsService Settings { get; }
 
     public VaultService Vault { get; }
 

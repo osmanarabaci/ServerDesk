@@ -41,6 +41,25 @@ public sealed class HealthMonitor : IDisposable
     /// <summary>Off in UI tests, which must not reach out to sample hosts.</summary>
     public bool AutoScan { get; set; } = true;
 
+    private TimeSpan? _scanInterval = Interval;
+
+    /// <summary>Time between scheduled scans; null turns them off (Ayarlar › Sağlık taraması).</summary>
+    public TimeSpan? ScanInterval
+    {
+        get => _scanInterval;
+        set
+        {
+            _scanInterval = value;
+            if (value is not { } interval)
+            {
+                _timer.Stop();
+                return;
+            }
+            _timer.Interval = interval;
+            if (AutoScan && _vault.IsUnlocked && !_timer.IsEnabled) _timer.Start();
+        }
+    }
+
     public bool IsScanning => _scan is not null;
 
     public DateTimeOffset? LastScanAt { get; private set; }
@@ -70,7 +89,7 @@ public sealed class HealthMonitor : IDisposable
     /// <summary>Starts the timer and scans right away (vault unlocked).</summary>
     public void Start()
     {
-        if (!AutoScan || _timer.IsEnabled) return;
+        if (!AutoScan || _scanInterval is null || _timer.IsEnabled) return;
         _timer.Start();
         _ = ScanAllAsync();
     }

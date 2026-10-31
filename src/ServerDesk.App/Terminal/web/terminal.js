@@ -1,5 +1,5 @@
 // Bridge between xterm.js and the host app.
-// Host -> page: window.sd.write(base64), window.sd.paste(text), window.sd.focus(), window.sd.fit()
+// Host -> page: window.sd.write(base64), window.sd.paste(text), window.sd.focus(), window.sd.fit(), window.sd.setFontSize(px)
 // Page -> host: invokeCSharpAction(JSON) with {t: 'ready'|'data'|'enter'|'lines'|'resize'|'copy'|'paste'|'shortcut'|'renderer', ...}
 //   'enter' replaces a plain Enter: {line} is the input read from the screen; the host sends '\r'
 //   once it has checked the line (critical commands on Production). 'lines' is input with line
@@ -55,7 +55,7 @@
   // App shortcuts typed while the terminal has focus go to the host window (it never sees keys
   // the web view handles). On macOS that is ⌘ plus the key; elsewhere Ctrl+Shift plus the key, so
   // Ctrl+W, Ctrl+K, Ctrl+D… stay with the shell.
-  const appKeys = new Set(['KeyK', 'KeyN', 'KeyF', 'KeyL', 'KeyT', 'KeyW', 'KeyD', 'BracketLeft', 'BracketRight',
+  const appKeys = new Set(['KeyK', 'KeyN', 'KeyF', 'KeyL', 'KeyT', 'KeyW', 'KeyD', 'BracketLeft', 'BracketRight', 'Comma',
     'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7']);
   term.attachCustomKeyEventHandler((e) => {
     if (e.type !== 'keydown') return true;
@@ -136,6 +136,11 @@
     paste(text) { term.paste(text); },
     focus() { term.focus(); },
     fit() { fit.fit(); },
+    setFontSize(size) {
+      if (term.options.fontSize === size) return;
+      term.options.fontSize = size; // the resize observer does not see it: refit, which reports the new size
+      fit.fit();
+    },
   };
 
   fit.fit();

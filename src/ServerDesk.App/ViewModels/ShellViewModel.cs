@@ -9,6 +9,7 @@ using ServerDesk.App.Presentation;
 using ServerDesk.App.Services;
 using ServerDesk.Core.Health;
 using ServerDesk.Core.Inventory;
+using ServerDesk.Core.Settings;
 
 namespace ServerDesk.App.ViewModels;
 
@@ -35,6 +36,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
 {
     private readonly InventoryStore _store;
     private readonly RecentConnectionsService? _recent;
+    private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromHours(6) };
     private readonly CommandStore _commands;
     private readonly HealthMonitor _health;
     private readonly UpdateService? _updates;
@@ -47,10 +49,25 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
     private bool _syncingNav;
 
     public ShellViewModel(InventoryStore store, VaultService vault, ClipboardService clipboard, CommandStore commands, HealthMonitor health,
-        IKubeContextRepository kubeContexts, UpdateService? updates = null, RecentConnectionsService? recent = null)
+        IKubeContextRepository kubeContexts, UpdateService? updates = null, RecentConnectionsService? recent = null,
+        SettingsService? settings = null, bool autoLock = true)
     {
         _updates = updates;
         _recent = recent;
+        Settings = settings ?? new SettingsService(new MemorySettingsRepository());
+        Settings.Changed += (_, _) => ApplySettings();
+        // IsDark follows the theme in use, including the system's when the setting is "Sistem".
+        if (Application.Current is { } app)
+        {
+            IsDark = app.ActualThemeVariant == ThemeVariant.Dark;
+            app.ActualThemeVariantChanged += (_, _) => IsDark = app.ActualThemeVariant == ThemeVariant.Dark;
+        }
+        if (autoLock) AutoLock = new AutoLockService(vault, () => Settings.Current);
+        _updateTimer.Tick += (_, _) =>
+        {
+            if (!IsLocked && Settings.Current.UpdateChecks && _updates is { IsEnabled: true } && _update is null) _ = CheckForUpdateAsync();
+        };
+        _updateTimer.Start();
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(commands);
         ArgumentNullException.ThrowIfNull(health);
@@ -166,7 +183,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ThemeIcon))]
-    public partial bool IsDark { get; set; }
+    public partial bool IsDark { get; private set; }
 
     [ObservableProperty]
     public partial bool IsLocked { get; private set; } = true;
@@ -217,6 +234,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
     /// <summary>Loads the inventory; called once the window is up.</summary>
     public async Task InitializeAsync()
     {
+        await Settings.LoadAsync();
         await _store.ReloadAsync();
         await _commands.ReloadAsync();
         await _health.LoadAsync();
@@ -248,11 +266,6 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
     {
         Servers.Query = value;
         if (value.Length > 0 && CurrentPage != Page.Servers) Go(Page.Servers, keepGroupFilter: true);
-    }
-
-    partial void OnIsDarkChanged(bool value)
-    {
-        if (Application.Current is { } app) app.RequestedThemeVariant = value ? ThemeVariant.Dark : ThemeVariant.Light;
     }
 
     public void Go(Page page, bool keepGroupFilter = false)
@@ -382,11 +395,13 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
             }
             _ = _clipboard.ClearIfOwnedAsync();
             Lock.Reset();
+            Lock.Notice = AutoLock?.LastReason ?? "";
         }
         else
         {
+            Lock.Notice = "";
             _health.Start();
-            if (!_updateChecked && _updates is { IsEnabled: true })
+            if (!_updateChecked && Settings.Current.UpdateChecks && _updates is { IsEnabled: true })
             {
                 _updateChecked = true;
                 _ = CheckForUpdateAsync();
@@ -407,7 +422,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
     private void ToggleSidebar() => IsSidebarOpen = !IsSidebarOpen;
 
     [RelayCommand]
-    private void ToggleTheme() => IsDark = !IsDark;
+    private void ToggleTheme() => _ = Settings.UpdateAsync(s => s with { Theme = IsDark ? ThemeChoice.Light : ThemeChoice.Dark });
 
     [RelayCommand]
     private void LockNow() => _vault.Lock();
@@ -497,6 +512,52 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
                 await ConnectAsync(server, endpoint);
                 break;
         }
+    }
+
+    // --- Settings ------------------------------------------------------------------------------
+
+    public SettingsService Settings { get; }
+
+    /// <summary>Null in UI tests, where a screen lock on the test machine must not lock the vault.</summary>
+    public AutoLockService? AutoLock { get; }
+
+    /// <summary>Font size of every terminal tab (Ayarlar › Terminal).</summary>
+    public double TerminalFontSize => Settings.Current.TerminalFontSize;
+
+    /// <summary>Keyboard or mouse use in the window or a terminal: postpones the auto-lock.</summary>
+    public void NoteActivity() => AutoLock?.NoteActivity();
+
+    public string AppVersion => _updates?.CurrentVersion ?? typeof(ShellViewModel).Assembly.GetName().Version?.ToString(3) ?? "";
+
+    public bool CanUpdate => _updates is { IsEnabled: true };
+
+    private void ApplySettings()
+    {
+        var settings = Settings.Current;
+        if (Application.Current is { } app)
+        {
+            app.RequestedThemeVariant = settings.Theme switch
+            {
+                ThemeChoice.Light => ThemeVariant.Light,
+                ThemeChoice.Dark => ThemeVariant.Dark,
+                _ => ThemeVariant.Default,
+            };
+            IsDark = app.ActualThemeVariant == ThemeVariant.Dark;
+        }
+        _health.ScanInterval = settings.HealthIntervalMinutes > 0 ? TimeSpan.FromMinutes(settings.HealthIntervalMinutes) : null;
+        OnPropertyChanged(nameof(TerminalFontSize));
+    }
+
+    /// <summary>⌘, : the settings sheet; changes apply and are stored at once.</summary>
+    [RelayCommand]
+    private Task<bool> OpenSettingsAsync() => PromptAsync(new SettingsViewModel(this));
+
+    /// <summary>"Şimdi denetle": checks the feed and says what it found.</summary>
+    public async Task CheckForUpdatesNowAsync()
+    {
+        if (_updates is not { IsEnabled: true }) return;
+        await CheckForUpdateAsync();
+        if (_update is null) ShowToast($"ServerDesk güncel ({AppVersion})");
     }
 
     // --- Keyboard ------------------------------------------------------------------------------
