@@ -1,0 +1,6 @@
+# Single-node test cluster for the F4 Kubernetes tests (API on 127.0.0.1 only).
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: serverdesk-test
+networking:
+  apiServerAddress: "127.0.0.1"

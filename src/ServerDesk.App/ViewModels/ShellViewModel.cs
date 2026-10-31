@@ -41,7 +41,8 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
     private Page _previousPage = Page.Servers;
     private bool _syncingNav;
 
-    public ShellViewModel(InventoryStore store, VaultService vault, ClipboardService clipboard, CommandStore commands, HealthMonitor health)
+    public ShellViewModel(InventoryStore store, VaultService vault, ClipboardService clipboard, CommandStore commands, HealthMonitor health,
+        IKubeContextRepository kubeContexts)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(commands);
@@ -74,7 +75,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
         _layoutSaveTimer.Tick += async (_, _) => await SaveLastLayoutAsync();
         Sftp = new SftpViewModel(store, this);
         Databases = new DatabasesViewModel(store, this, commands);
-        Containers = new ContainersViewModel(this, new DockerViewModel(store, this, commands));
+        Containers = new ContainersViewModel(new DockerViewModel(store, this, commands), new KubernetesViewModel(this, commands, kubeContexts));
         Commands = new CommandCenterViewModel(commands, store, this);
 
         _store.Changed += (_, _) => RefreshSidebar();
@@ -366,6 +367,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
             Sftp.Disconnect();
             _ = Databases.DisconnectAsync();
             Containers.Docker.Disconnect();
+            Containers.Kubernetes.Disconnect();
             _health.Stop();
             if (Prompt is IPrompt pending)
             {
@@ -539,6 +541,14 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
             : null;
 
     Task<bool> ISshHost.VerifyHostKeyAsync(Infrastructure.Ssh.SshHostKey key) => VerifyHostKeyAsync(key);
+
+    public void OpenSession(TerminalSessionViewModel session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        session.InputGuard ??= GuardTerminalInputAsync;
+        Terminal.Open(session);
+        Go(Page.Terminal);
+    }
 
     public async Task OpenTerminalAsync(Server server, ServerEndpoint endpoint, string command, string title)
     {

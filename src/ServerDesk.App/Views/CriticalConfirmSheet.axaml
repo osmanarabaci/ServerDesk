@@ -12,11 +12,7 @@
         </Border>
         <StackPanel Grid.Column="1" Spacing="4">
           <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="Bold" TextWrapping="Wrap" />
-          <TextBlock FontSize="12.5" Classes="secondary" TextWrapping="Wrap" LineHeight="18" IsVisible="{Binding RequireTyping}">
-            <Run Text="{Binding ServerName}" FontWeight="SemiBold" /><Run Text=" bir Production sunucusu. Devam etmeden önce onayınız gerekiyor." />
-          </TextBlock>
-          <TextBlock FontSize="12.5" Classes="secondary" TextWrapping="Wrap" LineHeight="18" IsVisible="{Binding !RequireTyping}"
-                     Text="{Binding Lead}" />
+          <TextBlock FontSize="12.5" Classes="secondary" TextWrapping="Wrap" LineHeight="18" Text="{Binding Lead}" />
         </StackPanel>
       </Grid>
 

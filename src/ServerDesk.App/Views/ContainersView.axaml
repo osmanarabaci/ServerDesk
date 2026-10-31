@@ -7,6 +7,15 @@
     <!-- Toolbar -->
     <Border DockPanel.Dock="Top" Padding="16,10" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.5">
       <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsKubernetes}">
+          <TextBlock Text="{Binding Kubernetes.StatusText}" FontSize="11.5" Classes="secondary" VerticalAlignment="Center" MaxWidth="230"
+                     TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Kubernetes.StatusText}" />
+          <Button Classes="ctl" Height="24" Padding="10,0" FontSize="12" Content="Yeniden bağlan" Command="{Binding Kubernetes.ReconnectCommand}"
+                  IsVisible="{Binding !Kubernetes.IsConnected}" IsEnabled="{Binding Kubernetes.HasContext}" />
+          <Button Classes="ghost icon" Command="{Binding Kubernetes.RefreshCommand}" IsVisible="{Binding Kubernetes.IsConnected}" ToolTip.Tip="Yenile">
+            <TextBlock Classes="icon" Text="refresh" />
+          </Button>
+        </StackPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsDocker}">
           <TextBlock Text="{Binding Docker.StatusText}" FontSize="11.5" Classes="secondary" VerticalAlignment="Center" MaxWidth="420" TextTrimming="CharacterEllipsis" />
           <Button Classes="ctl" Height="24" Padding="10,0" FontSize="12" Content="Yeniden bağlan" Command="{Binding Docker.ReconnectCommand}"
@@ -23,10 +32,26 @@
           </ListBox>
           <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsKubernetes}">
             <TextBlock Text="Context" FontSize="12" Classes="secondary" VerticalAlignment="Center" />
-            <ComboBox Classes="field" Width="130" ItemsSource="{Binding Contexts}" SelectedIndex="0" />
-            <TextBlock Text="Namespace" FontSize="12" Classes="secondary" VerticalAlignment="Center" />
-            <ComboBox Classes="field" Width="130" ItemsSource="{Binding Namespaces}" SelectedIndex="0" />
-            <Border Classes="preview"><TextBlock Text="{Binding PreviewNote}" /></Border>
+            <ComboBox Classes="field" Width="180" ItemsSource="{Binding Kubernetes.Contexts}" SelectedItem="{Binding Kubernetes.SelectedContext}"
+                      PlaceholderText="kubeconfig context">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:KubeContextItem"><TextBlock Text="{Binding Name}" /></DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+            <ComboBox Classes="field" Width="135" ItemsSource="{Binding Kubernetes.Environments}" SelectedItem="{Binding Kubernetes.Environment}"
+                      IsVisible="{Binding Kubernetes.HasContext}" ToolTip.Tip="Bu context’in ortamı (Production’da işlemler context adını yazdırır)">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:EnvironmentChoice">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Ellipse Width="7" Height="7" Fill="{Binding Style.Color}" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Name}" />
+                  </StackPanel>
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+            <TextBlock Text="Namespace" FontSize="12" Classes="secondary" VerticalAlignment="Center" IsVisible="{Binding Kubernetes.IsConnected}" />
+            <ComboBox Classes="field" Width="140" ItemsSource="{Binding Kubernetes.Namespaces}" SelectedItem="{Binding Kubernetes.SelectedNamespace}"
+                      IsVisible="{Binding Kubernetes.IsConnected}" />
           </StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsDocker}">
             <TextBlock Text="Docker host" FontSize="12" Classes="secondary" VerticalAlignment="Center" />
@@ -52,35 +77,102 @@
     </Border>
 
     <Panel>
-      <!-- Kubernetes (preview) -->
-      <DockPanel IsVisible="{Binding IsKubernetes}">
+      <!-- Kubernetes -->
+      <Panel IsVisible="{Binding IsKubernetes}">
+      <DockPanel DataContext="{Binding Kubernetes}" x:DataType="vm:KubernetesViewModel">
+        <Border DockPanel.Dock="Top" Padding="16,6" Background="#1FFF3B30" IsVisible="{Binding IsProduction}">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <TextBlock Classes="icon filled" Text="shield" FontSize="15" Foreground="{StaticResource DangerBrush}" />
+            <TextBlock FontSize="12" Foreground="{StaticResource DangerBrush}" VerticalAlignment="Center"
+                       Text="Production — pod silme, yeniden başlatma ve ölçekleme için context adı istenir." />
+          </StackPanel>
+        </Border>
+
+        <Border DockPanel.Dock="Bottom" Height="300" IsVisible="{Binding HasSelection}" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0.5,0,0">
+          <DockPanel>
+            <Border DockPanel.Dock="Top" Padding="16,8" Background="{DynamicResource ToolbarBrush}" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.5">
+              <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" IsEnabled="{Binding !IsBusy}">
+                  <Button Classes="ctl" Height="24" Padding="10,0" FontSize="12" Content="Ölçekle…" Command="{Binding ScaleCommand}" IsVisible="{Binding HasDeployment}" />
+                  <Button Classes="ctl" Height="24" Padding="10,0" FontSize="12" Content="Yeniden başlat" Command="{Binding RolloutRestartCommand}" IsVisible="{Binding HasDeployment}"
+                          ToolTip.Tip="Deployment rollout restart" />
+                  <Button Classes="ctl" Height="24" Padding="10,0" FontSize="12" Content="Podu sil" Command="{Binding DeletePodCommand}" Foreground="{StaticResource DangerBrush}" />
+                  <Button Classes="accent" Height="24" Padding="10,0" FontSize="12" Command="{Binding OpenTerminalCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <TextBlock Classes="icon" Text="terminal" FontSize="15" Foreground="White" />
+                      <TextBlock Text="Terminal" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <TextBlock Classes="mono" Text="{Binding SelectedPod.Name, FallbackValue=''}" FontWeight="SemiBold" VerticalAlignment="Center" MaxWidth="320" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="{Binding Deployment, StringFormat='deployment/{0}'}" FontSize="11.5" Classes="secondary" VerticalAlignment="Center" IsVisible="{Binding HasDeployment}" />
+                  <ComboBox Classes="field" Width="130" ItemsSource="{Binding Containers}" SelectedItem="{Binding SelectedContainer}" IsVisible="{Binding HasContainers}" />
+                  <ListBox Classes="seg" ItemsSource="{Binding Tabs}" SelectedItem="{Binding Tab}">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:SegmentOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                  <CheckBox Content="Canlı izle" IsChecked="{Binding FollowLogs}" IsVisible="{Binding IsLogs}" FontSize="12" />
+                </StackPanel>
+              </DockPanel>
+            </Border>
+            <Panel>
+              <Border Background="{StaticResource TerminalBrush}" IsVisible="{Binding IsLogs}">
+                <ScrollViewer x:Name="PodLogScroll" Padding="14,10">
+                  <SelectableTextBlock Classes="mono" Text="{Binding Logs}" FontSize="11.5" Foreground="#E6E6E6" TextWrapping="Wrap" />
+                </ScrollViewer>
+              </Border>
+              <ScrollViewer IsVisible="{Binding !IsLogs}" Padding="16,10">
+                <ItemsControl ItemsSource="{Binding Details}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:InfoPair">
+                      <Grid ColumnDefinitions="150,*" ColumnSpacing="12" Margin="0,0,0,6">
+                        <TextBlock Text="{Binding Key}" FontSize="12" Classes="secondary" />
+                        <SelectableTextBlock Grid.Column="1" Classes="mono" Text="{Binding Value}" FontSize="12" TextWrapping="Wrap" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </Panel>
+          </DockPanel>
+        </Border>
+
         <Border DockPanel.Dock="Top" Padding="24,6" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.5">
-          <Grid ColumnDefinitions="2*,150,*,1.2*,90,*" ColumnSpacing="10">
+          <Grid ColumnDefinitions="2*,150,70,90,80,*" ColumnSpacing="10">
             <Grid.Styles>
               <Style Selector="TextBlock"><Setter Property="FontSize" Value="11" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Foreground" Value="{DynamicResource Label2Brush}" /></Style>
             </Grid.Styles>
-            <TextBlock Text="Pod" /><TextBlock Grid.Column="1" Text="Durum" /><TextBlock Grid.Column="2" Text="Hazır" />
-            <TextBlock Grid.Column="3" Text="Yeniden başlatma" /><TextBlock Grid.Column="4" Text="Yaş" /><TextBlock Grid.Column="5" Text="Node" />
+            <TextBlock Text="{Binding CountText, StringFormat='Pod · {0}'}" /><TextBlock Grid.Column="1" Text="Durum" /><TextBlock Grid.Column="2" Text="Hazır" />
+            <TextBlock Grid.Column="3" Text="Yeniden başl." /><TextBlock Grid.Column="4" Text="Yaş" /><TextBlock Grid.Column="5" Text="Node" />
           </Grid>
         </Border>
-        <ListBox Classes="plain" ItemsSource="{Binding Pods}" DoubleTapped="OnPodDoubleTapped">
-          <ListBox.ItemTemplate>
-            <DataTemplate x:DataType="vm:ContainerRow">
-              <Grid ColumnDefinitions="2*,150,*,1.2*,90,*" ColumnSpacing="10" Height="27">
-                <TextBlock Classes="mono" Text="{Binding Name}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
-                  <Ellipse Width="7" Height="7" Fill="{Binding StatusColor}" />
-                  <TextBlock Text="{Binding Status}" FontSize="12" VerticalAlignment="Center" />
-                </StackPanel>
-                <TextBlock Grid.Column="2" Text="{Binding Column3}" FontSize="12" Classes="secondary" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="3" Text="{Binding Column4}" FontSize="12" Classes="secondary" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="4" Text="{Binding Column5}" FontSize="12" Classes="secondary" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="5" Classes="mono secondary" Text="{Binding Column6}" FontSize="12" VerticalAlignment="Center" />
-              </Grid>
-            </DataTemplate>
-          </ListBox.ItemTemplate>
-        </ListBox>
+        <Panel>
+          <ListBox Classes="plain" ItemsSource="{Binding Pods}" SelectedItem="{Binding SelectedPod}">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:KubePodRow">
+                <Grid ColumnDefinitions="2*,150,70,90,80,*" ColumnSpacing="10" Height="27">
+                  <TextBlock Classes="mono" Text="{Binding Name}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                    <Ellipse Width="7" Height="7" Fill="{Binding StatusColor}" />
+                    <TextBlock Text="{Binding Status}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="130" />
+                  </StackPanel>
+                  <TextBlock Grid.Column="2" Text="{Binding Ready}" FontSize="12" Classes="secondary" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="3" Text="{Binding Restarts}" FontSize="12" Classes="secondary" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="4" Text="{Binding Age}" FontSize="12" Classes="secondary" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="5" Classes="mono secondary" Text="{Binding Node}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8" IsVisible="{Binding !IsConnected}">
+            <TextBlock Classes="icon tertiary" Text="deployed_code" FontSize="36" HorizontalAlignment="Center" />
+            <TextBlock Text="{Binding StatusText}" FontSize="12.5" Classes="secondary" HorizontalAlignment="Center" TextWrapping="Wrap" MaxWidth="460" TextAlignment="Center" />
+          </StackPanel>
+        </Panel>
       </DockPanel>
+      </Panel>
 
       <!-- Docker -->
       <Panel IsVisible="{Binding IsDocker}">

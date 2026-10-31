@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using ServerDesk.App.Presentation;
 using ServerDesk.Core.Inventory;
 using ServerDesk.Infrastructure.Ssh;
+using ServerDesk.Infrastructure.Terminal;
 
 namespace ServerDesk.App.ViewModels;
 
@@ -19,18 +20,20 @@ public interface ITerminalSurface
 }
 
 /// <summary>
-/// One SSH tab (design: sessions/panes). Connects once the terminal page reports its size, then
-/// moves output to the surface in 256 KB chunks on the UI thread.
+/// One terminal tab (design: sessions/panes): an SSH shell or a Kubernetes pod exec. Connects once
+/// the terminal page reports its size, then moves output to the surface in 256 KB chunks on the UI
+/// thread.
 /// </summary>
 public sealed partial class TerminalSessionViewModel : SessionViewModel
 {
     private const int MaxChunkBytes = 256 * 1024;
 
-    private readonly SshTarget _target;
-    private readonly SshAuth _auth;
-    private readonly Func<SshHostKey, Task<bool>> _verifyHostKey;
+    private readonly Func<TerminalBackend> _create;
+    private readonly string _kind;
+    private readonly string _banner;
+    private readonly string _connectedText;
     private readonly object _flushGate = new();
-    private SshTerminalSession? _session;
+    private TerminalBackend? _session;
     private ITerminalSurface? _surface;
     private bool _flushScheduled;
     private int _columns = 80;
@@ -38,16 +41,28 @@ public sealed partial class TerminalSessionViewModel : SessionViewModel
 
     public TerminalSessionViewModel(string title, ServerEnvironment environment, bool isSaved, SshTarget target, SshAuth auth,
         Func<SshHostKey, Task<bool>> verifyHostKey, Action<SessionViewModel> saveToInventory)
-        : base(title, environment, isSaved, target.Host, target.Port, saveToInventory)
+        : this(title, environment, isSaved, target.Host, target.Port, "SSH", () => new SshTerminalSession(target, auth, verifyHostKey),
+            $"ssh {target.Username}@{target.Host} -p {target.Port}",
+            $"SSH · {target.Username}@{target.Host}" + (target.Port == 22 ? "" : $":{target.Port}"), saveToInventory)
     {
-        _target = target;
-        _auth = auth;
-        _verifyHostKey = verifyHostKey;
     }
 
-    public override string Kind => "SSH";
+    private TerminalSessionViewModel(string title, ServerEnvironment environment, bool isSaved, string host, int port, string kind,
+        Func<TerminalBackend> create, string banner, string connectedText, Action<SessionViewModel> saveToInventory)
+        : base(title, environment, isSaved, host, port, saveToInventory)
+    {
+        _kind = kind;
+        _create = create;
+        _banner = banner;
+        _connectedText = connectedText;
+    }
 
-    public SshTarget Target => _target;
+    /// <summary>A tab on a Kubernetes pod (exec over the API, not SSH); never offered for the inventory.</summary>
+    public static TerminalSessionViewModel ForPod(string title, ServerEnvironment environment, string context, string banner,
+        Func<TerminalBackend> create) =>
+        new(title, environment, isSaved: true, context, 0, "K8s", create, banner, $"Kubernetes · {context}", _ => { });
+
+    public override string Kind => _kind;
 
     /// <summary>
     /// Run in place of the login shell once connected (e.g. <c>docker exec -it …</c>); leaving it
@@ -59,10 +74,9 @@ public sealed partial class TerminalSessionViewModel : SessionViewModel
     /// Checked before Enter (text = the line on screen) or a multi-line paste is sent; returns
     /// whether to send. Null sends everything as typed.
     /// </summary>
-    public Func<TerminalSessionViewModel, string, bool, Task<bool>>? InputGuard { get; init; }
+    public Func<TerminalSessionViewModel, string, bool, Task<bool>>? InputGuard { get; set; }
 
-    protected override string ConnectedText =>
-        $"SSH · {_target.Username}@{_target.Host}" + (_target.Port == 22 ? "" : $":{_target.Port}");
+    protected override string ConnectedText => _connectedText;
 
     /// <summary>The view is ready; the first call starts the connection at the terminal's size.</summary>
     public void Attach(ITerminalSurface surface, int columns, int rows)
@@ -77,8 +91,8 @@ public sealed partial class TerminalSessionViewModel : SessionViewModel
     private async Task ConnectAsync()
     {
         State = SessionState.Connecting;
-        await WriteLocalAsync($"\x1b[90mssh {_target.Username}@{_target.Host} -p {_target.Port}\x1b[0m\r\n");
-        var session = new SshTerminalSession(_target, _auth, _verifyHostKey);
+        await WriteLocalAsync($"\x1b[90m{_banner}\x1b[0m\r\n");
+        var session = _create();
         session.OutputAvailable += ScheduleFlush;
         session.Closed += reason => Dispatcher.UIThread.Post(() => OnClosed(reason));
         _session = session;
@@ -87,9 +101,9 @@ public sealed partial class TerminalSessionViewModel : SessionViewModel
             await session.ConnectAsync(_columns, _rows, CancellationToken.None);
             State = SessionState.Connected;
             if (InitialCommand is { } command) session.Write("exec " + command + "\n");
-            Meta = $"{session.HostKey?.Algorithm} · {_columns}×{_rows}";
+            Meta = $"{session.Description} · {_columns}×{_rows}";
         }
-        catch (SshSessionException ex)
+        catch (Exception ex) when (ex is SshSessionException or Infrastructure.Containers.KubeException)
         {
             OnClosed(ex.Message);
             await WriteLocalAsync($"\r\n\x1b[31m{ex.Message}\x1b[0m\r\n");
@@ -129,7 +143,7 @@ public sealed partial class TerminalSessionViewModel : SessionViewModel
         _columns = columns;
         _rows = rows;
         _session?.Resize(columns, rows);
-        if (State == SessionState.Connected) Meta = $"{_session?.HostKey?.Algorithm} · {columns}×{rows}";
+        if (State == SessionState.Connected) Meta = $"{_session?.Description} · {columns}×{rows}";
     }
 
     private void ScheduleFlush()

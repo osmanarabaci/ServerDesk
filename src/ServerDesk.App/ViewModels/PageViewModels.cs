@@ -9,38 +9,10 @@ using ServerDesk.Core.Inventory;
 
 namespace ServerDesk.App.ViewModels;
 
-/// <summary>
-/// Pages whose features arrive in later phases. They follow the design's layout; real inventory
-/// data is used where it exists, sample rows are marked "Önizleme" so nothing reads as live data.
-/// </summary>
-public abstract class PreviewPageViewModel : ObservableObject
-{
-    protected PreviewPageViewModel(string phase, IShellNavigator navigator)
-    {
-        Phase = phase;
-        Navigator = navigator;
-    }
-
-    /// <summary>Phase that delivers the real feature, e.g. "F2".</summary>
-    public string Phase { get; }
-
-    protected IShellNavigator Navigator { get; }
-
-    public string PreviewNote => $"Önizleme · gerçek işlev {Phase} fazında";
-
-    protected void NotYet(string what) => Navigator.ShowToast($"{what} {Phase} fazında gelecek.");
-}
-
 public sealed record SegmentOption(string Key, string Label);
 
 public sealed record Metric(string Label, string Value, string Summary, IBrush Color, Page Target);
 
-
-
-
-public sealed record ContainerRow(string Name, string Status, IBrush StatusColor, string Column3, string Column4, string Column5, string Column6);
-
-public sealed record ServerOption(Guid Id, string Name, EnvironmentStyle Environment, string Host);
 
 /// <summary>A server that needs attention (design: attention rows).</summary>
 public sealed record AttentionItem(Guid ServerId, string Name, EnvironmentStyle Environment, string Issue, IBrush IssueColor, string Detail);
@@ -139,17 +111,23 @@ public sealed partial class DashboardViewModel : ObservableObject
     }
 }
 
-/// <summary>Containers page: the Docker tab is real (over SSH); Kubernetes is a preview until its step.</summary>
-public sealed partial class ContainersViewModel : PreviewPageViewModel
+/// <summary>Containers page: Kubernetes (local kubeconfig) and Docker (over SSH).</summary>
+public sealed partial class ContainersViewModel : ObservableObject
 {
-    public ContainersViewModel(IShellNavigator navigator, DockerViewModel docker) : base("F4", navigator)
+    private bool _kubernetesLoaded;
+
+    public ContainersViewModel(DockerViewModel docker, KubernetesViewModel kubernetes)
     {
         ArgumentNullException.ThrowIfNull(docker);
+        ArgumentNullException.ThrowIfNull(kubernetes);
         Docker = docker;
+        Kubernetes = kubernetes;
         Mode = Modes[1];
     }
 
     public DockerViewModel Docker { get; }
+
+    public KubernetesViewModel Kubernetes { get; }
 
     public IReadOnlyList<SegmentOption> Modes { get; } = [new("k8s", "Kubernetes"), new("docker", "Docker")];
 
@@ -161,23 +139,11 @@ public sealed partial class ContainersViewModel : PreviewPageViewModel
 
     public bool IsDocker => !IsKubernetes;
 
-    public IReadOnlyList<string> Contexts { get; } = ["prd-ist-01", "stg-ist-01", "dev-local"];
-
-    public IReadOnlyList<string> Namespaces { get; } = ["payments", "checkout", "monitoring", "kube-system"];
-
-    private static readonly IBrush Running = new SolidColorBrush(Color.Parse("#34C759"));
-    private static readonly IBrush Failing = new SolidColorBrush(Color.Parse("#FF3B30"));
-
-    /// <summary>Sample pods (marked "Önizleme") until the Kubernetes step.</summary>
-    public IReadOnlyList<ContainerRow> Pods { get; } =
-    [
-        new("payments-api-7d9f8c6b5-x2k4p", "Running", Running, "1/1", "0", "3 gün", "node-2"),
-        new("payments-api-7d9f8c6b5-p8w1z", "Running", Running, "1/1", "0", "3 gün", "node-4"),
-        new("payments-worker-5c8f7d9b-qq81z", "Running", Running, "1/1", "1", "3 gün", "node-1"),
-        new("fraud-scorer-6b7c9d8f4-m1n2b", "CrashLoopBackOff", Failing, "0/1", "17", "3 gün", "node-3"),
-        new("ledger-sync-84d7c6f5b-r2t9k", "Running", Running, "1/1", "0", "6 gün", "node-2"),
-    ];
-
-    [RelayCommand]
-    private void Act() => NotYet("Kubernetes yönetimi");
+    /// <summary>The kubeconfig is read (and the current context contacted) only once the tab is opened.</summary>
+    partial void OnModeChanged(SegmentOption value)
+    {
+        if (value.Key != "k8s" || _kubernetesLoaded) return;
+        _kubernetesLoaded = true;
+        _ = Kubernetes.LoadAsync();
+    }
 }
