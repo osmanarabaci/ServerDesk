@@ -184,6 +184,19 @@
         </StackPanel>
       </Border>
 
+      <!-- Update available (Velopack) -->
+      <Border Grid.Row="1" IsVisible="{Binding HasUpdateOffer}" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+              Margin="0,0,20,20" Padding="14,8" CornerRadius="10" Background="#EB28282C" BoxShadow="0 8 24 0 #40000000">
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <TextBlock Classes="icon" Text="refresh" Foreground="#6CB6FF" />
+          <TextBlock Text="{Binding UpdateOffer}" Foreground="White" FontSize="12.5" VerticalAlignment="Center" />
+          <Button Height="24" Padding="10,0" CornerRadius="6" FontSize="12" Background="#0A84FF" Foreground="White" Content="Güncelle ve yeniden başlat"
+                  Command="{Binding InstallUpdateCommand}" />
+          <Button Height="24" Padding="8,0" CornerRadius="6" FontSize="12" Background="Transparent" Foreground="#B9C6DC" Content="Sonra"
+                  Command="{Binding DismissUpdateOfferCommand}" />
+        </StackPanel>
+      </Border>
+
       <!-- Toast -->
       <Border Grid.Row="1" IsVisible="{Binding HasToast}" HorizontalAlignment="Center" VerticalAlignment="Bottom"
               Margin="0,0,0,22" Padding="14,9" CornerRadius="10" Background="#EB28282C" BoxShadow="0 8 24 0 #40000000">

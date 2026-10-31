@@ -35,6 +35,9 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
     private readonly InventoryStore _store;
     private readonly CommandStore _commands;
     private readonly HealthMonitor _health;
+    private readonly UpdateService? _updates;
+    private Velopack.UpdateInfo? _update;
+    private bool _updateChecked;
     private readonly VaultService _vault;
     private readonly ClipboardService _clipboard;
     private readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromSeconds(2.6) };
@@ -42,8 +45,9 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
     private bool _syncingNav;
 
     public ShellViewModel(InventoryStore store, VaultService vault, ClipboardService clipboard, CommandStore commands, HealthMonitor health,
-        IKubeContextRepository kubeContexts)
+        IKubeContextRepository kubeContexts, UpdateService? updates = null)
     {
+        _updates = updates;
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(commands);
         ArgumentNullException.ThrowIfNull(health);
@@ -380,6 +384,11 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
         else
         {
             _health.Start();
+            if (!_updateChecked && _updates is { IsEnabled: true })
+            {
+                _updateChecked = true;
+                _ = CheckForUpdateAsync();
+            }
         }
         if (!IsLocked && !_restoreOffered && Terminal.Sessions.Count == 0 && _store.LastLayout is { Items.Count: > 0 } last)
         {
@@ -705,6 +714,48 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
 
     [RelayCommand]
     private void DismissRestoreOffer() => RestoreOffer = null;
+
+    // --- Updates (Velopack) ------------------------------------------------------------------
+
+    /// <summary>"ServerDesk 0.3.0 hazır" after unlocking, when the feed has a newer release.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasUpdateOffer))]
+    public partial string? UpdateOffer { get; private set; }
+
+    public bool HasUpdateOffer => UpdateOffer is not null;
+
+    private async Task CheckForUpdateAsync()
+    {
+        if (await _updates!.CheckAsync() is not { } update) return;
+        _update = update;
+        UpdateOffer = $"ServerDesk {update.TargetFullRelease.Version} hazır";
+    }
+
+    [RelayCommand]
+    private void DismissUpdateOffer() => UpdateOffer = null;
+
+    /// <summary>Downloads the update and restarts into it; open sessions are closed, so ask first if there are any.</summary>
+    [RelayCommand]
+    private async Task InstallUpdateAsync()
+    {
+        if (_updates is null || _update is not { } update) return;
+        if (Terminal.Sessions.Count > 0 && !await PromptAsync(new CriticalConfirmViewModel("ServerDesk", "Güncelleme için yeniden başlatılsın mı?",
+                $"{Terminal.Sessions.Count} açık oturum kapanacak.", "Güncelle ve yeniden başlat", requireTyping: false,
+                lead: $"ServerDesk {update.TargetFullRelease.Version} indirilip kurulacak.")))
+            return;
+        UpdateOffer = "Güncelleme indiriliyor… %0";
+        try
+        {
+            await _updates.DownloadAsync(update, percent => Dispatcher.UIThread.Post(() => UpdateOffer = $"Güncelleme indiriliyor… %{percent}"));
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException)
+        {
+            UpdateOffer = null;
+            ShowToast($"Güncelleme indirilemedi: {ex.Message}");
+            return;
+        }
+        _updates.ApplyAndRestart(update);
+    }
 
     /// <summary>
     /// Opens a workspace next to the current tabs (already open connections are skipped), then

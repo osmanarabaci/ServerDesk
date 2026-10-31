@@ -62,6 +62,7 @@ public sealed partial class App : Application
         services.AddSingleton<CommandStore>();
         services.AddSingleton<IHealthRepository, SqliteHealthRepository>();
         services.AddSingleton<HealthMonitor>();
+        services.AddSingleton<UpdateService>();
         services.AddSingleton<IKubeContextRepository, SqliteKubeContextRepository>();
         services.AddSingleton<VaultService>();
         services.AddSingleton(sp => new ClipboardService(() =>

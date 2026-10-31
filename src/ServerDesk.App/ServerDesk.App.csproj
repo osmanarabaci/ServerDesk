@@ -14,6 +14,8 @@
     <AvaloniaResource Include="Assets/**" Exclude="Assets/**/*.md" />
     <None Remove="Terminal/web/**" />
     <InternalsVisibleTo Include="ServerDesk.App.Tests" />
+    <!-- Release packaging passes -p:UpdateFeed=https://github.com/<owner>/<repo>; without it updates stay off. -->
+    <AssemblyMetadata Include="ServerDeskUpdateFeed" Value="$(UpdateFeed)" Condition="'$(UpdateFeed)' != ''" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\ServerDesk.Core\ServerDesk.Core.csproj" />
@@ -26,6 +28,7 @@
     <PackageReference Include="CommunityToolkit.Mvvm" />
     <PackageReference Include="Avalonia.Controls.WebView" />
     <PackageReference Include="Avalonia.Controls.DataGrid" />
+    <PackageReference Include="Velopack" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
   </ItemGroup>
 
