@@ -2,6 +2,10 @@ using System.Data;
 using System.Data.Common;
 using System.Diagnostics;
 using System.Globalization;
+using System.Net.Security;
+using System.Security.Authentication;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using Microsoft.Data.SqlClient;
 using MySqlConnector;
 using Npgsql;
@@ -19,6 +23,30 @@ public sealed record DbTarget(DbEngine Engine, string Host, int Port, string Use
 /// as seen from that server; by default its own loopback, where databases are often bound.
 /// </summary>
 public sealed record DbTunnel(SshTarget Target, SshAuth Auth, Func<SshHostKey, Task<bool>> VerifyHostKey, string RemoteHost = "127.0.0.1");
+
+/// <summary>A database server certificate that the system does not trust, as seen on the first connection.</summary>
+public sealed record DbCertificate(string Host, int Port, string Fingerprint, string Subject);
+
+/// <summary>
+/// SQL Server's certificate is not trusted by this system. The driver cannot hand out the
+/// certificate for pinning, so the user may only choose to connect without verification.
+/// </summary>
+public sealed class DbCertificateUntrustedException : Exception
+{
+    public DbCertificateUntrustedException(string message)
+        : base(message)
+    {
+    }
+
+    public DbCertificateUntrustedException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+
+    public DbCertificateUntrustedException()
+    {
+    }
+}
 
 /// <summary>Connecting or a query failed; the message is shown to the user.</summary>
 public sealed class DbSessionException : Exception
@@ -46,9 +74,12 @@ public sealed class DbSessionException : Exception
 /// can get through on PostgreSQL. Use an account without write rights for real protection.
 /// </summary>
 /// <remarks>
-/// TLS is opportunistic like the engines' own tools (psql "prefer", mysql "preferred",
-/// sqlcmd -C): encrypted when the server offers it, certificate not verified. The SSH tunnel is
-/// the verified option.
+/// Direct connections always use TLS and never fall back to plaintext. PostgreSQL and MySQL: a
+/// certificate the system trusts (CA chain and host name) is accepted; any other is checked against
+/// the vault like SSH host keys (asked on first use, refused when it changes). SQL Server: the
+/// system must trust the certificate, unless the user explicitly connects without verification.
+/// Through an SSH tunnel the tunnel already encrypts and authenticates the server, so TLS there is
+/// opportunistic and unverified.
 /// </remarks>
 public sealed class DbSession : IAsyncDisposable
 {
@@ -75,11 +106,24 @@ public sealed class DbSession : IAsyncDisposable
 
     public bool IsTunneled => _tunnel is not null;
 
-    /// <exception cref="DbSessionException">Unreachable, login refused, or the tunnel failed.</exception>
+    /// <summary>How the server was authenticated, for the status line.</summary>
+    public string Security { get; private set; } = "";
+
+    private static readonly TimeSpan CertificateDecisionTimeout = TimeSpan.FromMinutes(5);
+
+    /// <param name="verifyCertificate">
+    /// Decides on a PostgreSQL/MySQL certificate the system does not trust (called on a background
+    /// thread during the TLS handshake, which waits for the answer).
+    /// </param>
+    /// <param name="trustSqlServerCertificate">The user chose to connect to SQL Server without verifying its certificate.</param>
+    /// <exception cref="DbSessionException">Unreachable, login refused, certificate refused, or the tunnel failed.</exception>
+    /// <exception cref="DbCertificateUntrustedException">SQL Server's certificate is not trusted by this system.</exception>
     /// <exception cref="SshSessionException">The SSH tunnel could not connect.</exception>
-    public static async Task<DbSession> OpenAsync(DbTarget target, DbTunnel? tunnel, CancellationToken cancellationToken)
+    public static async Task<DbSession> OpenAsync(DbTarget target, DbTunnel? tunnel, Func<DbCertificate, Task<bool>> verifyCertificate,
+        bool trustSqlServerCertificate, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(verifyCertificate);
         SshConnection? ssh = null;
         ForwardedPortLocal? forward = null;
         var host = target.Host;
@@ -96,17 +140,35 @@ public sealed class DbSession : IAsyncDisposable
                 (host, port) = ("127.0.0.1", (int)forward.BoundPort);
             }
 
-            var connection = Create(target, host, port);
+            var check = new CertificateCheck(target.Host, target.Port, verifyCertificate);
+            var connection = Create(target, host, port, tunneled: ssh is not null, trustSqlServerCertificate, check);
             try
             {
                 await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (check.Rejected && ex is DbException or IOException)
+            {
+                await connection.DisposeAsync().ConfigureAwait(false);
+                throw new DbSessionException($"{target.Host}:{target.Port} sunucusunun sertifikasına güvenilmedi; bağlantı kurulmadı.", ex);
+            }
+            catch (SqlException ex) when (!trustSqlServerCertificate && ssh is null && IsCertificateFailure(ex))
+            {
+                await connection.DisposeAsync().ConfigureAwait(false);
+                throw new DbCertificateUntrustedException(
+                    "SQL Server sertifikası bu bilgisayarın güvendiği bir sertifika otoritesince imzalanmamış (çoğu kurulumda kendinden imzalı).", ex);
             }
             catch
             {
                 await connection.DisposeAsync().ConfigureAwait(false);
                 throw;
             }
-            return new DbSession(target.Engine, connection, ssh, forward);
+            return new DbSession(target.Engine, connection, ssh, forward)
+            {
+                Security = ssh is not null ? "SSH tüneli"
+                    : target.Engine == DbEngine.SqlServer && trustSqlServerCertificate ? "TLS · sertifika doğrulanmadı (onaylandı)"
+                    : check.Pinned ? "TLS · sertifika kasada kayıtlı"
+                    : "TLS · sertifika doğrulandı",
+            };
         }
         catch (Exception ex) when (ex is DbException or SshException or InvalidOperationException or IOException)
         {
@@ -122,7 +184,44 @@ public sealed class DbSession : IAsyncDisposable
         }
     }
 
-    private static DbConnection Create(DbTarget target, string host, int port) => target.Engine switch
+    private static bool IsCertificateFailure(SqlException ex)
+    {
+        for (Exception? e = ex; e is not null; e = e.InnerException)
+            if (e is AuthenticationException || e.Message.Contains("certificate", StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// TLS certificate decision for PostgreSQL/MySQL: system-trusted certificates pass; others go to
+    /// the vault check, keyed by the real server address (not the tunnel's local port).
+    /// </summary>
+    private sealed class CertificateCheck(string host, int port, Func<DbCertificate, Task<bool>> verify)
+    {
+        public bool Rejected { get; private set; }
+
+        public bool Pinned { get; private set; }
+
+        public bool Validate(object sender, X509Certificate? certificate, X509Chain? chain, SslPolicyErrors errors)
+        {
+            if (certificate is null) return Reject();
+            if (errors == SslPolicyErrors.None) return true;
+            using var x509 = new X509Certificate2(certificate);
+            var fingerprint = string.Join(':', x509.GetCertHash(HashAlgorithmName.SHA256).Select(b => b.ToString("x2", CultureInfo.InvariantCulture)));
+            var decision = verify(new DbCertificate(host, port, fingerprint, x509.Subject));
+            if (!decision.Wait(CertificateDecisionTimeout) || !decision.Result) return Reject();
+            Pinned = true;
+            return true;
+        }
+
+        private bool Reject()
+        {
+            Rejected = true;
+            return false;
+        }
+    }
+
+    private static DbConnection Create(DbTarget target, string host, int port, bool tunneled, bool trustSqlServerCertificate, CertificateCheck check) =>
+        target.Engine switch
     {
         DbEngine.SqlServer => new SqlConnection(new SqlConnectionStringBuilder
         {
@@ -131,21 +230,29 @@ public sealed class DbSession : IAsyncDisposable
             Password = target.Password,
             InitialCatalog = target.Database ?? "",
             Encrypt = SqlConnectionEncryptOption.Mandatory,
-            TrustServerCertificate = true,
+            HostNameInCertificate = tunneled ? "" : target.Host,
+            TrustServerCertificate = tunneled || trustSqlServerCertificate,
             ConnectTimeout = 15,
             ApplicationName = "ServerDesk",
+            Pooling = false,
         }.ConnectionString),
         DbEngine.PostgreSql => new NpgsqlConnection(new NpgsqlConnectionStringBuilder
         {
+            // Never plaintext directly; through the tunnel the server may have TLS off.
             Host = host,
             Port = port,
             Username = target.User,
             Password = target.Password,
             Database = target.Database ?? "postgres",
-            SslMode = SslMode.Prefer,
+            SslMode = tunneled ? SslMode.Prefer : SslMode.Require,
             Timeout = 15,
             ApplicationName = "ServerDesk",
-        }.ConnectionString),
+            // One long-lived connection per session; a pooled one would skip the certificate check.
+            Pooling = false,
+        }.ConnectionString)
+        {
+            SslClientAuthenticationOptionsCallback = tunneled ? null : options => options.RemoteCertificateValidationCallback = check.Validate,
+        },
         _ => new MySqlConnection(new MySqlConnectionStringBuilder
         {
             Server = host,
@@ -153,11 +260,14 @@ public sealed class DbSession : IAsyncDisposable
             UserID = target.User,
             Password = target.Password,
             Database = target.Database ?? "",
-            SslMode = MySqlSslMode.Preferred,
+            SslMode = tunneled ? MySqlSslMode.Preferred : MySqlSslMode.Required,
             ConnectionTimeout = 15,
             AllowUserVariables = true,
             Pooling = false,
-        }.ConnectionString),
+        }.ConnectionString)
+        {
+            RemoteCertificateValidationCallback = tunneled ? null : check.Validate,
+        },
     };
 
     /// <summary>Tables and views, system schemas left out.</summary>

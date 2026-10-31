@@ -12,3 +12,7 @@ docker compose up -d
 
 Tests read the password from this `.env` and skip when it or a database is missing. Throwaway
 values only; never reuse a real password here.
+
+All three serve TLS with self-signed certificates (PostgreSQL's is generated at container start),
+so the tests exercise the app's certificate handling: PostgreSQL/MySQL are pinned on first use,
+SQL Server needs the explicit "connect without verification" approval.

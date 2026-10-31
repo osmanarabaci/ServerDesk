@@ -9,6 +9,12 @@ services:
       POSTGRES_PASSWORD: ${SD_TEST_DB_PASSWORD}
       POSTGRES_DB: sdtest
     ports: ["127.0.0.1:15432:5432"]
+    # TLS on with a fresh self-signed certificate (the image ships with TLS off); the app pins it on first use.
+    command: >
+      bash -c "openssl req -new -x509 -days 3650 -nodes -subj /CN=sd-test-postgres
+      -keyout /var/lib/postgresql/server.key -out /var/lib/postgresql/server.crt 2>/dev/null
+      && chown postgres:postgres /var/lib/postgresql/server.* && chmod 600 /var/lib/postgresql/server.key
+      && exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/var/lib/postgresql/server.crt -c ssl_key_file=/var/lib/postgresql/server.key"
     volumes: ["./init/postgres.sql:/docker-entrypoint-initdb.d/init.sql:ro"]
   mysql:
     image: mysql:8.4

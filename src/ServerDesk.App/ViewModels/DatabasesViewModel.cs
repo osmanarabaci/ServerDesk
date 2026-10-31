@@ -185,10 +185,30 @@ public sealed partial class DatabasesViewModel : ObservableObject
             tunnel = new DbTunnel(sshLogin.Target, sshLogin.Auth, _host.VerifyHostKeyAsync);
         }
 
+        var target = new DbTarget(item.Engine, item.Server.Host, item.Endpoint.Port, login.User, login.Password, item.Database);
+        Task<bool> Verify(DbCertificate c) => _host.VerifyCertificateAsync(c.Host, c.Port, c.Fingerprint, c.Subject);
         try
         {
-            var target = new DbTarget(item.Engine, item.Server.Host, item.Endpoint.Port, login.User, login.Password, item.Database);
-            var session = await Task.Run(() => DbSession.OpenAsync(target, tunnel, CancellationToken.None));
+            DbSession session;
+            try
+            {
+                session = await Task.Run(() => DbSession.OpenAsync(target, tunnel, Verify, trustSqlServerCertificate: false, CancellationToken.None));
+            }
+            catch (DbCertificateUntrustedException ex)
+            {
+                // SQL Server only: the driver cannot pin a certificate, so the choice is explicit, per connection.
+                var proceed = await _host.PromptAsync(new CriticalConfirmViewModel(item.Server.Name, "SQL Server sertifikası doğrulanamadı",
+                    $"{ex.Message}\n\nDoğrulamadan bağlanırsanız bağlantı şifreli olur ama karşıdaki sunucunun gerçekten {item.Server.Host} olduğu " +
+                    "kanıtlanmaz. Güvenli seçenek: SSH tüneli ya da sunucuya güvenilen bir sertifika kurmak.",
+                    "Doğrulamadan bağlan", requireTyping: item.IsProduction,
+                    lead: $"Sunucu: {item.Server.Name}. Onay yalnızca bu bağlantı için geçerli."));
+                if (!proceed)
+                {
+                    if (SelectedConnection == item) ConnectionText = "Sertifika doğrulanamadı; bağlanılmadı";
+                    return;
+                }
+                session = await Task.Run(() => DbSession.OpenAsync(target, tunnel, Verify, trustSqlServerCertificate: true, CancellationToken.None));
+            }
             if (SelectedConnection != item)
             {
                 await session.DisposeAsync();
@@ -197,7 +217,7 @@ public sealed partial class DatabasesViewModel : ObservableObject
             _session = session;
             Connected = true;
             ConnectionText = $"{DbSql.EngineName(session.Engine)} {Short(session.ServerVersion)} · {login.User}@{item.Server.Host}" +
-                             (session.Database is { } db ? $"/{db}" : "") + (session.IsTunneled ? " · SSH tüneli" : " · TLS (sertifika doğrulanmadı)");
+                             (session.Database is { } db ? $"/{db}" : "") + " · " + session.Security;
             if (Query.Length == 0) Query = "SELECT 1;";
             await LoadObjectsAsync();
         }

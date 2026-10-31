@@ -18,6 +18,12 @@ public interface ISshHost
     /// <summary>User name and password for a database endpoint (asked once when the profile lacks them); null when cancelled.</summary>
     Task<PasswordLogin?> ResolvePasswordLoginAsync(Server server, ServerEndpoint endpoint);
 
+    /// <summary>
+    /// A TLS certificate the system does not trust (databases): known fingerprints pass, unknown or
+    /// changed ones ask the user, like SSH host keys (callable from any thread).
+    /// </summary>
+    Task<bool> VerifyCertificateAsync(string host, int port, string fingerprint, string subject);
+
     /// <summary>Host key check against the vault; may ask the user (callable from any thread).</summary>
     Task<bool> VerifyHostKeyAsync(SshHostKey key);
 

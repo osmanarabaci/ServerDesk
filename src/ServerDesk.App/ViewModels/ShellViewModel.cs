@@ -537,6 +537,9 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
 
     Task<bool> ISshHost.VerifyHostKeyAsync(Infrastructure.Ssh.SshHostKey key) => VerifyHostKeyAsync(key);
 
+    Task<bool> ISshHost.VerifyCertificateAsync(string host, int port, string fingerprint, string subject) =>
+        VerifyTrustAsync(host, port, "x509-sha256", fingerprint, isCertificate: true, subject);
+
     public Task<bool> ConfirmCriticalAsync(string serverName, string command, Core.Commands.CriticalMatch match, bool isInteractive) =>
         PromptAsync(new CriticalConfirmViewModel(serverName, command, match, isInteractive));
 

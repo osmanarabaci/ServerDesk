@@ -16,7 +16,7 @@
             <Run Text="{Binding ServerName}" FontWeight="SemiBold" /><Run Text=" bir Production sunucusu. Devam etmeden önce onayınız gerekiyor." />
           </TextBlock>
           <TextBlock FontSize="12.5" Classes="secondary" TextWrapping="Wrap" LineHeight="18" IsVisible="{Binding !RequireTyping}"
-                     Text="{Binding ServerName, StringFormat='Sunucu: {0}. Bu işlem geri alınamaz.'}" />
+                     Text="{Binding Lead}" />
         </StackPanel>
       </Grid>
 

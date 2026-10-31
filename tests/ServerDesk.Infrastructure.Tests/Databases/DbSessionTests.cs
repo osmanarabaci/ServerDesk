@@ -53,9 +53,9 @@ public sealed class DbSessionTests
     /// <summary>SQL Server has no init scripts in its image; create the same sample as the others.</summary>
     private static async Task EnsureSqlServerSampleAsync(string password)
     {
-        await using var master = await DbSession.OpenAsync(new DbTarget(DbEngine.SqlServer, "127.0.0.1", 11433, "sa", password, "master"), null, Token);
+        await using var master = await Open(new DbTarget(DbEngine.SqlServer, "127.0.0.1", 11433, "sa", password, "master"));
         await master.ExecuteAsync("IF DB_ID('sdtest') IS NULL CREATE DATABASE sdtest;", readOnly: false, 10, Token);
-        await using var db = await DbSession.OpenAsync(new DbTarget(DbEngine.SqlServer, "127.0.0.1", 11433, "sa", password, "sdtest"), null, Token);
+        await using var db = await Open(new DbTarget(DbEngine.SqlServer, "127.0.0.1", 11433, "sa", password, "sdtest"));
         await db.ExecuteAsync("""
             IF OBJECT_ID('dbo.musteriler') IS NULL
             BEGIN
@@ -66,6 +66,47 @@ public sealed class DbSessionTests
             """, readOnly: false, 10, Token);
     }
 
+    /// <summary>Test databases use self-signed certificates: accept them, and trust SQL Server's explicitly.</summary>
+    internal static Task<DbSession> Open(DbTarget target, DbTunnel? tunnel = null) =>
+        DbSession.OpenAsync(target, tunnel, _ => Task.FromResult(true), trustSqlServerCertificate: true, Token);
+
+    [Theory]
+    [InlineData(DbEngine.PostgreSql)]
+    [InlineData(DbEngine.MySql)]
+    public async Task Tls_SelfSignedCertificate_IsAskedOnceAndCanBeRefused(DbEngine engine)
+    {
+        var target = await RequireAsync(engine);
+        var asked = new List<DbCertificate>();
+
+        await using (var session = await DbSession.OpenAsync(target, null, c =>
+                     {
+                         asked.Add(c);
+                         return Task.FromResult(true);
+                     }, false, Token))
+        {
+            Assert.Equal("TLS · sertifika kasada kayıtlı", session.Security);
+        }
+        var certificate = Assert.Single(asked);
+        Assert.Equal(("127.0.0.1", target.Port), (certificate.Host, certificate.Port));
+        Assert.Matches("^([0-9a-f]{2}:){31}[0-9a-f]{2}$", certificate.Fingerprint);
+
+        var ex = await Assert.ThrowsAsync<DbSessionException>(() =>
+            DbSession.OpenAsync(target, null, _ => Task.FromResult(false), false, Token));
+        Assert.Contains("sertifikasına güvenilmedi", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Tls_SqlServerSelfSigned_NeedsExplicitTrust()
+    {
+        var target = await RequireAsync(DbEngine.SqlServer);
+
+        await Assert.ThrowsAsync<DbCertificateUntrustedException>(() =>
+            DbSession.OpenAsync(target, null, _ => Task.FromResult(true), trustSqlServerCertificate: false, Token));
+
+        await using var session = await Open(target);
+        Assert.Equal("TLS · sertifika doğrulanmadı (onaylandı)", session.Security);
+    }
+
     private static string Table(DbEngine engine) => engine == DbEngine.SqlServer ? "dbo.musteriler" : "musteriler";
 
     public static TheoryData<DbEngine> Engines => [DbEngine.PostgreSql, DbEngine.MySql, DbEngine.SqlServer];
@@ -74,7 +115,7 @@ public sealed class DbSessionTests
     [MemberData(nameof(Engines))]
     public async Task Open_ListsTablesAndViewsAndReadsUnicode(DbEngine engine)
     {
-        await using var session = await DbSession.OpenAsync(await RequireAsync(engine), null, Token);
+        await using var session = await Open(await RequireAsync(engine));
 
         var objects = await session.ListObjectsAsync(Token);
         Assert.Contains(objects, o => o.Name == "musteriler" && !o.IsView);
@@ -93,7 +134,7 @@ public sealed class DbSessionTests
     [MemberData(nameof(Engines))]
     public async Task ReadOnly_DoesNotKeepWritesOrDdl(DbEngine engine)
     {
-        await using var session = await DbSession.OpenAsync(await RequireAsync(engine), null, Token);
+        await using var session = await Open(await RequireAsync(engine));
         var view = engine == DbEngine.SqlServer ? "dbo.istanbul" : "istanbul";
 
         foreach (var sql in new[] { $"INSERT INTO {Table(engine)} (ad) VALUES ('yazılmamalı')", $"DROP VIEW {view}", $"DELETE FROM {Table(engine)}" })
@@ -119,7 +160,7 @@ public sealed class DbSessionTests
     [MemberData(nameof(Engines))]
     public async Task ReadWrite_Persists(DbEngine engine)
     {
-        await using var session = await DbSession.OpenAsync(await RequireAsync(engine), null, Token);
+        await using var session = await Open(await RequireAsync(engine));
         var marker = "yazıldı-" + Guid.NewGuid().ToString("N")[..6];
 
         var insert = await session.ExecuteAsync($"INSERT INTO {Table(engine)} (ad) VALUES ('{marker}')", readOnly: false, 10, Token);
@@ -135,7 +176,7 @@ public sealed class DbSessionTests
     [MemberData(nameof(Engines))]
     public async Task RowLimit_MarksTruncation(DbEngine engine)
     {
-        await using var session = await DbSession.OpenAsync(await RequireAsync(engine), null, Token);
+        await using var session = await Open(await RequireAsync(engine));
 
         var result = await session.ExecuteAsync($"SELECT * FROM {Table(engine)} ORDER BY id", readOnly: true, 2, Token);
 
@@ -147,7 +188,7 @@ public sealed class DbSessionTests
     [MemberData(nameof(Engines))]
     public async Task Cancel_StopsLongQuery(DbEngine engine)
     {
-        await using var session = await DbSession.OpenAsync(await RequireAsync(engine), null, Token);
+        await using var session = await Open(await RequireAsync(engine));
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Token);
         var sleep = engine switch
         {
@@ -166,7 +207,7 @@ public sealed class DbSessionTests
     [Fact]
     public async Task SyntaxError_IsAFriendlyException()
     {
-        await using var session = await DbSession.OpenAsync(await RequireAsync(DbEngine.PostgreSql), null, Token);
+        await using var session = await Open(await RequireAsync(DbEngine.PostgreSql));
         var ex = await Assert.ThrowsAsync<DbSessionException>(() => session.ExecuteAsync("SELEC 1", readOnly: true, 10, Token));
         Assert.Contains("SELEC", ex.Message, StringComparison.Ordinal);
 
@@ -178,7 +219,7 @@ public sealed class DbSessionTests
     public async Task WrongPassword_IsAFriendlyException()
     {
         var target = await RequireAsync(DbEngine.PostgreSql);
-        var ex = await Assert.ThrowsAsync<DbSessionException>(() => DbSession.OpenAsync(target with { Password = "yanlış" }, null, Token));
+        var ex = await Assert.ThrowsAsync<DbSessionException>(() => Open(target with { Password = "yanlış" }));
         Assert.StartsWith("PostgreSQL bağlantısı kurulamadı", ex.Message, StringComparison.Ordinal);
     }
 
@@ -191,9 +232,10 @@ public sealed class DbSessionTests
         var tunnel = new DbTunnel(new SshTarget(SshTerminalSessionTests.Host, SshTerminalSessionTests.Port, "dev"),
             new SshAuth(null, File.ReadAllText(key), null), _ => Task.FromResult(true), "host.docker.internal");
 
-        await using var session = await DbSession.OpenAsync(target, tunnel, Token);
+        await using var session = await Open(target, tunnel);
 
         Assert.True(session.IsTunneled);
+        Assert.Equal("SSH tüneli", session.Security);
         Assert.Equal("3", (await session.ExecuteAsync("SELECT COUNT(*) FROM musteriler WHERE ad NOT LIKE 'yazıldı%'", readOnly: true, 10, Token)).Rows[0][0]);
     }
 

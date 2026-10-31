@@ -381,9 +381,10 @@ public sealed partial class CriticalConfirmViewModel : ObservableObject, IPrompt
         Note += " Onay, Komut Merkezi geçmişine kaydedilir.";
     }
 
-    public CriticalConfirmViewModel(string serverName, string title, string detail, string confirmText, bool requireTyping)
+    public CriticalConfirmViewModel(string serverName, string title, string detail, string confirmText, bool requireTyping, string? lead = null)
     {
         ServerName = serverName;
+        Lead = lead ?? $"Sunucu: {serverName}. Bu işlem geri alınamaz.";
         Title = title;
         Command = detail;
         ConfirmText = confirmText;
@@ -398,6 +399,9 @@ public sealed partial class CriticalConfirmViewModel : ObservableObject, IPrompt
     public string Command { get; }
 
     public string ConfirmText { get; }
+
+    /// <summary>The line under the title when no typing is required.</summary>
+    public string Lead { get; }
 
     public string Note { get; } = "Bu bir uyarı ve hata azaltma katmanıdır; yetki sınırı yerine geçmez.";
 

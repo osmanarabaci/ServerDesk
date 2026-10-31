@@ -25,10 +25,16 @@ public sealed class DatabaseTests
         return null;
     }
 
-    private static async Task WaitAsync(Func<bool> done)
+    /// <summary>Waits, trusting the test database's self-signed certificate when asked (and noting that it was).</summary>
+    private static async Task WaitAsync(Func<bool> done, ShellHarness? app = null, List<HostKeyPromptViewModel>? asked = null)
     {
         for (var i = 0; i < 300 && !done(); i++)
         {
+            if (app?.Shell.Prompt is HostKeyPromptViewModel certificate)
+            {
+                asked?.Add(certificate);
+                certificate.TrustCommand.Execute(null);
+            }
             ShellHarness.Render();
             await Task.Delay(30, Token);
         }
@@ -57,8 +63,14 @@ public sealed class DatabaseTests
         var server = new Server(Guid.NewGuid(), "PG-01", "127.0.0.1", environment, ServerOs.Linux, null, false, null, [],
             [new ServerEndpoint(Guid.NewGuid(), EndpointProtocol.PostgreSql, 15432, credential.Id, """{"database":"sdtest"}""")], Now, Now);
         await app.Store.SaveServerAsync(server);
+        var asked = new List<HostKeyPromptViewModel>();
         await app.Shell.ConnectAsync(server, server.Endpoints[0]);
-        await WaitAsync(() => app.Shell.Databases.IsConnected);
+        await WaitAsync(() => app.Shell.Databases.IsConnected, app, asked);
+        // TLS is required and the self-signed certificate was pinned through the usual trust prompt.
+        var prompt = Assert.Single(asked);
+        Assert.True(prompt.IsCertificate);
+        Assert.Equal(15432, prompt.Port);
+        Assert.Contains("sertifika kasada kayıtlı", app.Shell.Databases.ConnectionText, StringComparison.Ordinal);
         return (app, server);
     }
 
@@ -130,6 +142,40 @@ public sealed class DatabaseTests
         Assert.Contains("0 satır etkilendi", db.StatusText, StringComparison.Ordinal);
         Assert.Contains("Production onayı kayıtlı", db.StatusText, StringComparison.Ordinal);
         Assert.True(app.Commands.Library.History[0].Confirmed);
+    }
+
+    [AvaloniaFact]
+    public async Task SqlServer_UntrustedCertificate_NeedsExplicitApproval()
+    {
+        var password = Password();
+        Assert.SkipWhen(password is null, "tests/docker/databases/.env not found.");
+        try
+        {
+            using var probe = new TcpClient();
+            await probe.ConnectAsync("127.0.0.1", 11433, Token);
+        }
+        catch (SocketException)
+        {
+            Assert.Skip("SQL Server test database is not running on 127.0.0.1:11433.");
+        }
+
+        await using var app = await ShellHarness.StartAsync();
+        var credential = new VaultCredential(Guid.NewGuid(), CredentialKind.Password, "sa", "sa", password, null, null, Now, Now);
+        await app.Vault.SaveCredentialAsync(credential);
+        var server = new Server(Guid.NewGuid(), "MSSQL-01", "127.0.0.1", ServerEnvironment.Development, ServerOs.Linux, null, false, null, [],
+            [new ServerEndpoint(Guid.NewGuid(), EndpointProtocol.Mssql, 11433, credential.Id, """{"database":"master"}""")], Now, Now);
+        await app.Store.SaveServerAsync(server);
+
+        await app.Shell.ConnectAsync(server, server.Endpoints[0]);
+        await WaitAsync(() => app.Shell.Prompt is CriticalConfirmViewModel);
+        var confirm = (CriticalConfirmViewModel)app.Shell.Prompt!;
+        Assert.Equal("SQL Server sertifikası doğrulanamadı", confirm.Title);
+        Assert.False(confirm.RequireTyping); // Production would ask for the name
+        app.Snapshot("82-databases-mssql-certificate");
+        confirm.ConfirmCommand.Execute(null);
+
+        await WaitAsync(() => app.Shell.Databases.IsConnected);
+        Assert.Contains("sertifika doğrulanmadı (onaylandı)", app.Shell.Databases.ConnectionText, StringComparison.Ordinal);
     }
 
     [AvaloniaFact]
