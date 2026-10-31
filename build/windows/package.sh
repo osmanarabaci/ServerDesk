@@ -12,15 +12,21 @@ VERSION="${1:?usage: package.sh <version>}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 PUBLISH="$ROOT/artifacts/publish/win-x64"
 OUT="$ROOT/artifacts/releases/win-x64"
-FREERDP="${FREERDP_WIN_DIR:-$ROOT/artifacts/freerdp-win-x64}"
-
-if [ ! -f "$FREERDP/sdfreerdp.dll" ]; then
+if [ -n "${FREERDP_WIN_DIR:-}" ]; then
+  FREERDP="$FREERDP_WIN_DIR"
+else
+  # Always this commit's build: a folder left from an earlier release would ship an old shim.
   command -v gh >/dev/null || { echo "Set FREERDP_WIN_DIR to the unzipped freerdp-win-x64 artifact, or install and sign in to gh." >&2; exit 1; }
+  SHA=$(git -C "$ROOT" rev-parse HEAD)
+  FREERDP="$ROOT/artifacts/freerdp-win-x64-$SHA"
   # The green CI run of this commit, so the FreeRDP build matches the source being released.
-  RUN=$(gh run list --workflow ci.yml --commit "$(git -C "$ROOT" rev-parse HEAD)" --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+  RUN=$(gh run list --workflow ci.yml --commit "$SHA" --status success --limit 1 --json databaseId --jq '.[0].databaseId')
   [ -n "$RUN" ] || { echo "No successful CI run for this commit; push it and wait for CI." >&2; exit 1; }
   rm -rf "$FREERDP" && gh run download "$RUN" --name freerdp-win-x64 --dir "$FREERDP"
 fi
+for required in sdfreerdp.dll freerdp3.dll legacy.dll vcruntime140.dll; do
+  [ -f "$FREERDP/$required" ] || { echo "$required missing in $FREERDP (an artifact from before the fix?)" >&2; exit 1; }
+done
 
 rm -rf "$PUBLISH"
 npm ci --prefix "$ROOT/src/ServerDesk.App/Terminal/web" --silent
