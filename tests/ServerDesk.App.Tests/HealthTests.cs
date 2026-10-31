@@ -67,10 +67,12 @@ public sealed class HealthTests
             Assert.Equal(HealthStatus.Online, first!.Status);
             Assert.Contains("parolalı bir kasa profili", first.Note, StringComparison.Ordinal);
 
-            // Profile present: WinRM is tried, but 5985 is closed on this machine.
+            // Profile present: WinRM is tried. 5985 is closed here, but a CI Windows machine may run
+            // WinRM itself and refuse the test login; either way the note says WinRM and nothing asks.
             var second = await app.Health.CheckAsync(app.Store.Find(withProfile.Id)!);
             Assert.Equal(HealthStatus.Online, second!.Status);
-            Assert.Contains("5985 yanıt vermiyor", second.Note, StringComparison.Ordinal);
+            Assert.Contains("WinRM", second.Note, StringComparison.Ordinal);
+            Assert.DoesNotContain("parolalı bir kasa profili", second.Note, StringComparison.Ordinal);
             Assert.Null(app.Shell.Prompt);
         }
         finally

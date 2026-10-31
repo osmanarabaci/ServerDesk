@@ -124,14 +124,20 @@ public sealed class KubeClusterTests : IDisposable
         var pod = await RunningPodAsync("web");
         using var exec = new KubeExecSession(Cluster, Namespace, pod.Name, null);
         await exec.ConnectAsync(100, 30, Token);
-
-        exec.Write("echo merhaba-$((40+2)); stty size\n");
         var output = new StringBuilder();
-        for (var i = 0; i < 100 && !output.ToString().Contains("30 100", StringComparison.Ordinal); i++)
+        async Task ReadUntilAsync(Func<string, bool> done)
         {
-            while (exec.TryDrain(64 * 1024) is { } chunk) output.Append(Encoding.UTF8.GetString(chunk));
-            await Task.Delay(50, Token);
+            for (var i = 0; i < 300 && !done(output.ToString()); i++)
+            {
+                while (exec.TryDrain(64 * 1024) is { } chunk) output.Append(Encoding.UTF8.GetString(chunk));
+                await Task.Delay(50, Token);
+            }
         }
+
+        // The prompt first: by then the shell runs on the TTY and the resize has been applied.
+        await ReadUntilAsync(text => text.Length > 0);
+        exec.Write("echo merhaba-$((40+2)); stty size\n");
+        await ReadUntilAsync(text => text.Contains("30 100", StringComparison.Ordinal));
 
         Assert.Contains("merhaba-42", output.ToString(), StringComparison.Ordinal);
         Assert.Contains("30 100", output.ToString(), StringComparison.Ordinal); // the resize channel set the TTY size

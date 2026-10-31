@@ -1,0 +1,7 @@
+# Keep LF everywhere (also on Windows checkouts): tests compare multi-line text from the sources,
+# and the embedded terminal page and SQL migrations must not change with the platform.
+* text=auto eol=lf
+*.sh text eol=lf
+*.png binary
+*.ttf binary
+*.dylib binary
