@@ -37,24 +37,35 @@ $vcvars = Join-Path $vs 'VC/Auxiliary/Build/vcvars64.bat'
 New-Item -ItemType Directory -Force $Out | Out-Null
 $Out = Resolve-Path $Out
 $source = Join-Path $root 'src/ServerDesk.Infrastructure/Rdp/native/sdfreerdp.c'
-$compile = "cl /nologo /O2 /W3 /utf-8 /LD /DWIN32_LEAN_AND_MEAN /I`"$freerdpInclude`" /I`"$winprInclude`" `"$source`" " +
+# /MD: the shared C runtime of FreeRDP and OpenSSL, so the OPENSSL_MODULES the shim sets is the one
+# OpenSSL reads (a static CRT keeps its own copy of the environment).
+$compile = "cl /nologo /O2 /W3 /utf-8 /MD /LD /DWIN32_LEAN_AND_MEAN /I`"$freerdpInclude`" /I`"$winprInclude`" `"$source`" " +
   "/Fe:`"$Out/sdfreerdp.dll`" /Fo:`"$Out/`" /link " + (($libs | ForEach-Object { "`"$_`"" }) -join ' ')
 cmd /c "call `"$vcvars`" >nul && $compile"
 if ($LASTEXITCODE) { throw "shim compile failed ($LASTEXITCODE)" }
 Remove-Item "$Out/*.obj", "$Out/*.exp", "$Out/*.lib" -ErrorAction SilentlyContinue
 
 Copy-Item "$prefix/bin/*.dll" $Out
+# FreeRDP, OpenSSL and the shim need the Visual C++ runtime; a clean Windows may not have it, so it
+# ships next to them (app-local deployment of the redistributable files).
+$crt = Get-ChildItem "$vs/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT" -Directory | Sort-Object FullName -Descending | Select-Object -First 1
+if (-not $crt) { throw "Visual C++ redistributable folder not found under $vs" }
+Copy-Item "$($crt.FullName)/vcruntime140*.dll" $Out
 New-Item -ItemType Directory -Force "$Out/licenses" | Out-Null
 Get-ChildItem "$prefix/share" -Directory | ForEach-Object {
   $copyright = Join-Path $_.FullName 'copyright'
   if (Test-Path $copyright) { Copy-Item $copyright "$Out/licenses/$($_.Name).txt" }
 }
+Set-Content "$Out/licenses/vc-runtime.txt" ("Microsoft Visual C++ Runtime ($($crt.Name)): vcruntime140*.dll, " +
+  'redistributable under the Microsoft Visual Studio license terms (Distributable Code).')
 
 # Smoke test: the shim and every DLL it needs load from this folder alone, and its MD4/RC4 self-test
 # (NTLM) passes with OpenSSL's legacy provider from here. The runner has its own OpenSSL in
 # C:\Program Files\OpenSSL, the very folder this OpenSSL was built to look in, so the test also
 # checks where legacy.dll came from.
-if (-not (Test-Path "$Out/legacy.dll")) { throw "legacy.dll (OpenSSL provider) missing in $Out" }
+foreach ($required in 'legacy.dll', 'vcruntime140.dll') {
+  if (-not (Test-Path "$Out/$required")) { throw "$required missing in $Out" }
+}
 $env:PATH = "$Out;$env:SystemRoot\System32"
 Add-Type -TypeDefinition @"
 using System.Runtime.InteropServices;
