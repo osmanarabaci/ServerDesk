@@ -75,9 +75,13 @@ public sealed class ConnectionTests
         await using var app = await ShellHarness.StartAsync(sampleServers: 60);
         var server = app.Store.Snapshot.Servers.First(s => s.Endpoints.Any(e => e.Protocol is EndpointProtocol.PostgreSql or EndpointProtocol.Mssql));
 
-        await app.Shell.ConnectAsync(server, server.Endpoints.First(e => e.Protocol is EndpointProtocol.PostgreSql or EndpointProtocol.Mssql));
+        var endpoint = server.Endpoints.First(e => e.Protocol is EndpointProtocol.PostgreSql or EndpointProtocol.Mssql);
+        await app.Shell.ConnectAsync(server, endpoint);
 
-        Assert.Contains("F4", app.Shell.Toast, StringComparison.Ordinal);
+        Assert.Equal(Page.Databases, app.Shell.CurrentPage);
+        Assert.Equal(endpoint.Id, app.Shell.Databases.SelectedConnection?.Endpoint.Id);
+        Assert.IsType<CredentialPromptViewModel>(app.Shell.Prompt); // sample servers have no profile
+        app.Shell.DismissCommand.Execute(null);
         Assert.False(app.Shell.Terminal.HasSessions);
     }
 

@@ -21,7 +21,8 @@ public sealed partial class EndpointEditorViewModel : ObservableObject
     public EndpointEditorViewModel(ServerEndpoint? endpoint, IReadOnlyList<ProtocolOption> protocols, IReadOnlyList<CredentialOption> credentials)
     {
         Id = endpoint?.Id ?? Guid.NewGuid();
-        Options = endpoint?.Options;
+        _options = endpoint?.Options;
+        Database = endpoint is null ? "" : Core.Databases.DbSql.DatabaseName(endpoint) ?? "";
         // Keep an assignment whose credential is not in this vault visible instead of dropping it silently.
         Credentials = endpoint?.CredentialId is { } id && credentials.All(c => c.Id != id)
             ? [.. credentials, new CredentialOption(id, "Kasada bulunamadı")]
@@ -34,7 +35,18 @@ public sealed partial class EndpointEditorViewModel : ObservableObject
 
     public Guid Id { get; }
 
-    public string? Options { get; }
+    private readonly string? _options;
+
+    /// <summary>Endpoint options as stored: the database name for database protocols, otherwise kept as loaded.</summary>
+    public string? Options => IsDatabase
+        ? Database.Trim().Length > 0 ? System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string> { ["database"] = Database.Trim() }) : null
+        : _options;
+
+    /// <summary>Database name for MSSQL / PostgreSQL / MySQL endpoints (empty: the server's default).</summary>
+    [ObservableProperty]
+    public partial string Database { get; set; }
+
+    public bool IsDatabase => Core.Databases.DbSql.EngineOf(Protocol.Value) is not null;
 
     public IReadOnlyList<CredentialOption> Credentials { get; }
 
@@ -44,6 +56,7 @@ public sealed partial class EndpointEditorViewModel : ObservableObject
     public IReadOnlyList<ProtocolOption> Protocols { get; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsDatabase))]
     public partial ProtocolOption Protocol { get; set; }
 
     [ObservableProperty]

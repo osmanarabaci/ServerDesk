@@ -73,7 +73,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
         Terminal.LayoutChanged += (_, _) => ScheduleLayoutSave();
         _layoutSaveTimer.Tick += async (_, _) => await SaveLastLayoutAsync();
         Sftp = new SftpViewModel(store, this);
-        Databases = new DatabasesViewModel(store, this);
+        Databases = new DatabasesViewModel(store, this, commands);
         Containers = new ContainersViewModel(this);
         Commands = new CommandCenterViewModel(commands, store, this);
 
@@ -364,6 +364,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
             RestoreOffer = null;
             CloseCommandSheet();
             Sftp.Disconnect();
+            _ = Databases.DisconnectAsync();
             _health.Stop();
             if (Prompt is IPrompt pending)
             {
@@ -437,6 +438,12 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
 
     private async Task ConnectAsync(Server server, ServerEndpoint? endpoint, string? userOverride)
     {
+        if (endpoint is not null && Core.Databases.DbSql.EngineOf(endpoint.Protocol) is not null)
+        {
+            Databases.Select(server.Id, endpoint.Id);
+            Go(Page.Databases);
+            return;
+        }
         if (await CreateSessionAsync(server, endpoint, userOverride) is not { } session) return;
         Terminal.Open(session);
         Go(Page.Terminal);
@@ -458,7 +465,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
         }
         if (endpoint.Protocol is not (EndpointProtocol.Ssh or EndpointProtocol.Rdp))
         {
-            ShowToast($"{Presentation.OsText.ProtocolName(endpoint.Protocol)} bağlantıları Veritabanları ekranında (F4) açılacak.");
+            ShowToast($"{Presentation.OsText.ProtocolName(endpoint.Protocol)} bağlantıları Veritabanları ekranında açılır.");
             return null;
         }
 
@@ -502,7 +509,8 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
         var credential = endpoint.CredentialId is { } id ? _vault.Find(id) : null;
         var user = userOverride ?? credential?.Username;
         var password = credential?.Password;
-        var key = !isRdp && credential?.Kind == Core.Vault.CredentialKind.SshKey ? credential.PrivateKey : null;
+        // Only SSH signs in with a key; RDP and databases need a password.
+        var key = endpoint.Protocol == EndpointProtocol.Ssh && credential?.Kind == Core.Vault.CredentialKind.SshKey ? credential.PrivateKey : null;
         var needPassword = key is null && string.IsNullOrEmpty(password);
         if (needPassword || string.IsNullOrEmpty(user))
         {
@@ -518,6 +526,9 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
         }
         return new Login(user!, password, key, key is null ? null : credential!.Passphrase);
     }
+
+    async Task<PasswordLogin?> ISshHost.ResolvePasswordLoginAsync(Server server, ServerEndpoint endpoint) =>
+        await ResolveLoginAsync(server, endpoint, userOverride: null) is { Password: { } password } login ? new PasswordLogin(login.User, password) : null;
 
     async Task<SshLogin?> ISshHost.ResolveSshLoginAsync(Server server, ServerEndpoint endpoint) =>
         await ResolveLoginAsync(server, endpoint, userOverride: null) is { } login

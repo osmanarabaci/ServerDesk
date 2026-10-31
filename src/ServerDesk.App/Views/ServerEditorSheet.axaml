@@ -47,7 +47,7 @@
           <ItemsControl ItemsSource="{Binding Endpoints}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:EndpointEditorViewModel">
-                <Grid ColumnDefinitions="110,64,*,Auto" ColumnSpacing="8" Margin="0,0,0,6">
+                <Grid ColumnDefinitions="110,64,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="4" Margin="0,0,0,6">
                   <ComboBox Classes="field" ItemsSource="{Binding Protocols}" SelectedItem="{Binding Protocol}">
                     <ComboBox.ItemTemplate>
                       <DataTemplate x:DataType="vm:ProtocolOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
@@ -64,6 +64,8 @@
                           CommandParameter="{Binding}" ToolTip.Tip="Bağlantıyı kaldır">
                     <TextBlock Classes="icon" Text="close" FontSize="15" />
                   </Button>
+                  <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Classes="field mono" Text="{Binding Database}"
+                           PlaceholderText="veritabanı (boş: sunucu varsayılanı)" IsVisible="{Binding IsDatabase}" />
                 </Grid>
               </DataTemplate>
             </ItemsControl.ItemTemplate>

@@ -184,7 +184,7 @@ public sealed class SftpSession : IDisposable
             var source = File.OpenRead(localPath);
             await using (source.ConfigureAwait(false))
             {
-                await Sftp.UploadFileAsync(source, partial, true, new Progress<UploadFileProgressReport>(r => progress.Report((long)r.TotalBytesUploaded)),
+                await Sftp.UploadFileAsync(source, partial, true, new Forward<UploadFileProgressReport>(r => progress.Report((long)r.TotalBytesUploaded)),
                     cancellationToken).ConfigureAwait(false);
             }
             await ReplaceAsync(partial, remotePath, cancellationToken).ConfigureAwait(false);
@@ -210,7 +210,7 @@ public sealed class SftpSession : IDisposable
             var target = new FileStream(partial, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true);
             await using (target.ConfigureAwait(false))
             {
-                await Sftp.DownloadFileAsync(remotePath, target, new Progress<DownloadFileProgressReport>(r => progress.Report((long)r.TotalBytesDownloaded)),
+                await Sftp.DownloadFileAsync(remotePath, target, new Forward<DownloadFileProgressReport>(r => progress.Report((long)r.TotalBytesDownloaded)),
                     cancellationToken).ConfigureAwait(false);
                 await target.FlushAsync(cancellationToken).ConfigureAwait(false);
             }
@@ -351,6 +351,15 @@ public sealed class SftpSession : IDisposable
         SshException or IOException => new SftpOperationException($"{what}: {ex.Message}", ex),
         _ => ex,
     };
+
+    /// <summary>
+    /// Passes reports on synchronously; <see cref="Progress{T}"/> would post them to the thread pool,
+    /// so the last one could arrive after the transfer has finished.
+    /// </summary>
+    private sealed class Forward<T>(Action<T> report) : IProgress<T>
+    {
+        public void Report(T value) => report(value);
+    }
 
     public void Dispose()
     {

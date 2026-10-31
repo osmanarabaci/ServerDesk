@@ -43,7 +43,12 @@ public sealed partial class HistoryRow : ObservableObject
 
     public IBrush ExitColor => Entry.ExitCode is { } code and not 0 ? CommandCenterViewModel.Red : CommandCenterViewModel.Secondary;
 
-    public string SourceText => (Entry.Source == CommandSource.Interactive ? "Etkileşimli" : "Komut Merkezi") + (Entry.Confirmed ? " · onaylı" : "");
+    public string SourceText => Entry.Source switch
+    {
+        CommandSource.Interactive => "Etkileşimli",
+        CommandSource.Database => "Veritabanı",
+        _ => "Komut Merkezi",
+    } + (Entry.Confirmed ? " · onaylı" : "");
 
     public bool IsFavorite { get; }
 

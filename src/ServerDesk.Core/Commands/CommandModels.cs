@@ -16,6 +16,9 @@ public enum CommandSource
 
     /// <summary>A line entered in an interactive terminal; the exit code is unknown.</summary>
     Interactive = 1,
+
+    /// <summary>A query run in the database editor; exit code 0 = succeeded, 1 = failed.</summary>
+    Database = 2,
 }
 
 /// <summary>

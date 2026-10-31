@@ -37,7 +37,6 @@ public sealed record Metric(string Label, string Value, string Summary, IBrush C
 
 
 
-public sealed record DatabaseConnection(string Name, string Engine, string Host, IBrush EnvironmentColor, EnvironmentStyle Environment);
 
 public sealed record ContainerRow(string Name, string Status, IBrush StatusColor, string Column3, string Column4, string Column5, string Column6);
 
@@ -138,46 +137,6 @@ public sealed partial class DashboardViewModel : ObservableObject
     {
         if (metric is not null && _navigator is ShellViewModel shell) shell.Go(metric.Target);
     }
-}
-
-public sealed partial class DatabasesViewModel : PreviewPageViewModel
-{
-    private readonly InventoryStore _store;
-
-    public DatabasesViewModel(InventoryStore store, IShellNavigator navigator) : base("F4", navigator)
-    {
-        ArgumentNullException.ThrowIfNull(store);
-        _store = store;
-        _store.Changed += (_, _) => Reload();
-        Reload();
-    }
-
-    /// <summary>Real: MSSQL / PostgreSQL / MySQL endpoints in the inventory.</summary>
-    public ObservableCollection<DatabaseConnection> Connections { get; } = [];
-
-    [ObservableProperty]
-    public partial DatabaseConnection? SelectedConnection { get; set; }
-
-    [ObservableProperty]
-    public partial string Query { get; set; } = "SELECT 1;";
-
-    [ObservableProperty]
-    public partial bool IsReadOnly { get; set; } = true;
-
-    private void Reload()
-    {
-        Connections.Clear();
-        foreach (var s in _store.Snapshot.Servers.OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase))
-        foreach (var e in s.Endpoints.Where(e => e.Protocol is EndpointProtocol.Mssql or EndpointProtocol.PostgreSql or EndpointProtocol.MySql))
-        {
-            var env = EnvironmentStyle.For(s.Environment);
-            Connections.Add(new DatabaseConnection(s.Name, OsText.ProtocolName(e.Protocol), $"{s.Host}:{e.Port}", env.Color, env));
-        }
-        SelectedConnection = Connections.FirstOrDefault();
-    }
-
-    [RelayCommand]
-    private void Run() => NotYet("Sorgu çalıştırma");
 }
 
 public sealed partial class ContainersViewModel : PreviewPageViewModel

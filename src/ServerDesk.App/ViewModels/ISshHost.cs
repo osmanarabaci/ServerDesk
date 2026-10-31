@@ -7,11 +7,16 @@ namespace ServerDesk.App.ViewModels;
 /// <summary>Credentials for one SSH run, resolved from the vault or asked once.</summary>
 public sealed record SshLogin(SshTarget Target, SshAuth Auth);
 
+public sealed record PasswordLogin(string User, string Password);
+
 /// <summary>What pages that work over SSH (Command Center, SFTP) need from the shell.</summary>
 public interface ISshHost
 {
     /// <summary>Credentials for the endpoint; null when the user cancels the prompt.</summary>
     Task<SshLogin?> ResolveSshLoginAsync(Server server, ServerEndpoint endpoint);
+
+    /// <summary>User name and password for a database endpoint (asked once when the profile lacks them); null when cancelled.</summary>
+    Task<PasswordLogin?> ResolvePasswordLoginAsync(Server server, ServerEndpoint endpoint);
 
     /// <summary>Host key check against the vault; may ask the user (callable from any thread).</summary>
     Task<bool> VerifyHostKeyAsync(SshHostKey key);
