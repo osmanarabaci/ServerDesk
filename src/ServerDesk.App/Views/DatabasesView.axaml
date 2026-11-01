@@ -54,8 +54,9 @@
 
     <DockPanel Grid.Column="1">
       <Border DockPanel.Dock="Top" Padding="14,8" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.5">
-        <DockPanel>
-          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="10">
+        <!-- Name and connection text shrink (with an ellipsis) before they reach the buttons. -->
+        <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="10">
+          <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="10">
             <CheckBox Content="SSH tüneli" IsChecked="{Binding UseTunnel}" IsVisible="{Binding CanTunnel}" FontSize="12"
                       ToolTip.Tip="Veritabanına sunucunun SSH bağlantısı üzerinden, sunucunun 127.0.0.1 adresinden ulaş" />
             <Button Classes="ghost" Height="24" Padding="8,0" Command="{Binding ToggleReadOnlyCommand}"
@@ -74,17 +75,17 @@
               </StackPanel>
             </Button>
           </StackPanel>
-          <StackPanel Orientation="Horizontal" Spacing="10">
-            <TextBlock Text="{Binding SelectedConnection.Name, FallbackValue='Bağlantı seçilmedi'}" FontWeight="SemiBold" VerticalAlignment="Center" />
-            <Border Classes="badge" Padding="6,2" Background="{Binding SelectedConnection.Environment.Background, FallbackValue=Transparent}"
-                    IsVisible="{Binding SelectedConnection, Converter={x:Static ObjectConverters.IsNotNull}}">
-              <TextBlock Text="{Binding SelectedConnection.Environment.Name, FallbackValue=''}" Foreground="{Binding SelectedConnection.Environment.Color, FallbackValue=Gray}" />
-            </Border>
-            <TextBlock Text="{Binding ConnectionText}" FontSize="11.5" Classes="secondary" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="460" />
-            <Button Classes="ghost" Height="22" Padding="8,0" FontSize="12" Content="Yeniden bağlan" Command="{Binding ReconnectCommand}"
-                    IsVisible="{Binding !IsConnected}" />
-          </StackPanel>
-        </DockPanel>
+          <TextBlock Text="{Binding SelectedConnection.Name, FallbackValue='Bağlantı seçilmedi'}" FontWeight="SemiBold" VerticalAlignment="Center"
+                     MaxWidth="260" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SelectedConnection.Name}" />
+          <Border Grid.Column="1" Classes="badge" Padding="6,2" VerticalAlignment="Center" Background="{Binding SelectedConnection.Environment.Background, FallbackValue=Transparent}"
+                  IsVisible="{Binding SelectedConnection, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <TextBlock Text="{Binding SelectedConnection.Environment.Name, FallbackValue=''}" Foreground="{Binding SelectedConnection.Environment.Color, FallbackValue=Gray}" />
+          </Border>
+          <TextBlock Grid.Column="2" Text="{Binding ConnectionText}" FontSize="11.5" Classes="secondary" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                     ToolTip.Tip="{Binding ConnectionText}" />
+          <Button Grid.Column="3" Classes="ghost" Height="22" Padding="8,0" FontSize="12" Content="Yeniden bağlan" Command="{Binding ReconnectCommand}"
+                  IsVisible="{Binding !IsConnected}" />
+        </Grid>
       </Border>
       <Border DockPanel.Dock="Top" Padding="16,6" Background="#1FFF3B30" IsVisible="{Binding IsProduction}">
         <StackPanel Orientation="Horizontal" Spacing="7">
@@ -102,10 +103,11 @@
         </TextBox.KeyBindings>
       </TextBox>
       <Border DockPanel.Dock="Top" Padding="16,6" Background="{DynamicResource ToolbarBrush}" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.5">
-        <StackPanel Orientation="Horizontal" Spacing="8">
-          <Ellipse Width="6" Height="6" Fill="{Binding StatusColor}" VerticalAlignment="Center" />
-          <TextBlock Text="{Binding StatusText}" FontSize="11.5" Foreground="{Binding StatusColor}" TextTrimming="CharacterEllipsis" />
-        </StackPanel>
+        <DockPanel>
+          <Ellipse Width="6" Height="6" Margin="0,0,8,0" Fill="{Binding StatusColor}" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding StatusText}" FontSize="11.5" Foreground="{Binding StatusColor}" TextTrimming="CharacterEllipsis"
+                     ToolTip.Tip="{Binding StatusText}" />
+        </DockPanel>
       </Border>
       <DataGrid x:Name="ResultGrid" IsReadOnly="True" CanUserReorderColumns="False" CanUserSortColumns="False" GridLinesVisibility="All"
                 HeadersVisibility="Column" FontSize="12" IsVisible="{Binding HasResult}" />
