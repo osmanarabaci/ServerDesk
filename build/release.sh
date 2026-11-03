@@ -5,7 +5,7 @@
 #
 # Needs gh (GitHub CLI) signed in with access to both repos. The token stays with gh.
 # Checks first: clean tree on main, pushed, CI green for this commit, version not released yet.
-# RELEASE_NOTES (optional): a Markdown file for the release text; otherwise a short default.
+# RELEASE_NOTES (optional): a Markdown file for the release text; otherwise build/release-notes.sh writes it.
 set -eu
 VERSION="${1:?usage: release.sh <version>}"
 SOURCE_REPO="osmanarabaci/ServerDesk"
@@ -63,16 +63,7 @@ NOTES="${RELEASE_NOTES:-}"
 if [ -z "$NOTES" ]; then
   NOTES="$(mktemp)"
   trap 'rm -f "$NOTES"' EXIT
-  cat > "$NOTES" <<NOTES_EOF
-ServerDesk $VERSION (source $(git rev-parse --short HEAD)).
-
-| Platform | Installer |
-|---|---|
-| macOS (Apple Silicon) | \`ServerDesk-osx-arm64-Setup.pkg\` |
-| Windows 10/11 (x64) | \`ServerDesk-win-x64-Setup.exe\` |
-
-The installers are not code-signed yet. On macOS, open the `.pkg` once and choose **Done**, then click **Open Anyway** in System Settings → Privacy & Security. On Windows, choose **More info → Run anyway** in SmartScreen. Installed apps update themselves from this page.
-NOTES_EOF
+  build/release-notes.sh "$VERSION" > "$NOTES"
 fi
 
 gh release create "v$VERSION" -R "$RELEASES_REPO" --draft --title "ServerDesk $VERSION" --notes-file "$NOTES" "$@"
