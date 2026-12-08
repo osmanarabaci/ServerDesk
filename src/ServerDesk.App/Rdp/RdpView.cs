@@ -25,6 +25,9 @@ public sealed class RdpView : Control
     private PixelRect? _dirty;
     private bool _copyScheduled;
     private bool _resizePending;
+
+    // On macOS ⌘ shortcuts become Ctrl shortcuts on the remote desktop; elsewhere keys go through as they are.
+    private readonly CommandKeys? _commandKeys = OperatingSystem.IsMacOS() ? new CommandKeys() : null;
     private int _desktopWidth;
     private int _desktopHeight;
 
@@ -164,9 +167,10 @@ public sealed class RdpView : Control
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
-        if (_engine is not null && KeyMap.TryGet(e.PhysicalKey, out var code, out var extended))
+        if (_engine is not null)
         {
-            _engine.SendKey(code, extended, down: true);
+            if (_commandKeys is not null) Send(_commandKeys.KeyDown(e.PhysicalKey));
+            else if (KeyMap.TryGet(e.PhysicalKey, out var code, out var extended)) _engine.SendKey(code, extended, down: true);
             e.Handled = true; // keep Tab/arrows from moving Avalonia focus
         }
         base.OnKeyDown(e);
@@ -174,12 +178,24 @@ public sealed class RdpView : Control
 
     protected override void OnKeyUp(KeyEventArgs e)
     {
-        if (_engine is not null && KeyMap.TryGet(e.PhysicalKey, out var code, out var extended))
+        if (_engine is not null)
         {
-            _engine.SendKey(code, extended, down: false);
+            if (_commandKeys is not null) Send(_commandKeys.KeyUp(e.PhysicalKey));
+            else if (KeyMap.TryGet(e.PhysicalKey, out var code, out var extended)) _engine.SendKey(code, extended, down: false);
             e.Handled = true;
         }
         base.OnKeyUp(e);
+    }
+
+    protected override void OnLostFocus(FocusChangedEventArgs e)
+    {
+        if (_commandKeys is not null) Send(_commandKeys.Reset());
+        base.OnLostFocus(e);
+    }
+
+    private void Send(IReadOnlyList<CommandKeys.Stroke> strokes)
+    {
+        foreach (var stroke in strokes) _engine?.SendKey(stroke.Code, stroke.Extended, stroke.Down);
     }
 
     protected override void OnPointerMoved(PointerEventArgs e)

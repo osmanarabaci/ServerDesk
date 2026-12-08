@@ -32,15 +32,16 @@ public sealed class TerminalSurface : ContentControl, ITerminalSurface
         _session = DataContext as TerminalSessionViewModel;
     }
 
-    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    /// <summary>
+    /// Called when this session's tab is shown: refits to the (possibly new) size and takes the keyboard.
+    /// The native web view needs focus as well as xterm inside it, or keys keep going to the tab bar.
+    /// </summary>
+    public void Activate()
     {
-        base.OnPropertyChanged(change);
-        // A tab that becomes visible again refits to its (possibly new) size and takes focus.
-        if (change.Property == IsVisibleProperty && IsVisible && _ready)
-        {
-            _ = _webView.InvokeScript("sd.fit()");
-            Focus();
-        }
+        if (!_ready) return;
+        _ = _webView.InvokeScript("sd.fit()");
+        _webView.Focus();
+        Focus();
     }
 
     private ShellViewModel? Shell => TopLevel.GetTopLevel(this)?.DataContext as ShellViewModel;

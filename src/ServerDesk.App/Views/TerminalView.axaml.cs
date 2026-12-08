@@ -1,6 +1,10 @@
 using System.Collections.Specialized;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using ServerDesk.App.Rdp;
+using ServerDesk.App.Terminal;
 using ServerDesk.App.ViewModels;
 
 namespace ServerDesk.App.Views;
@@ -71,6 +75,16 @@ public sealed partial class TerminalView : UserControl
             Grid.SetColumn(pane, right ? 2 : 0);
         }
         EmptyPane.IsVisible = !obscured && split && _vm.Secondary is null;
+        if (!obscured && _vm.Active is { } active && _panes.TryGetValue(active, out var activePane))
+            Dispatcher.UIThread.Post(() => FocusPane(activePane), DispatcherPriority.Background);
+    }
+
+    /// <summary>The shown session takes the keyboard, so typing goes on right after a tab switch.</summary>
+    private static void FocusPane(Control pane)
+    {
+        if (!pane.IsEffectivelyVisible) return;
+        if (pane.GetVisualDescendants().OfType<TerminalSurface>().FirstOrDefault() is { } terminal) terminal.Activate();
+        else pane.GetVisualDescendants().OfType<RdpView>().FirstOrDefault()?.Focus();
     }
 
     private void OnTabPressed(object? sender, PointerPressedEventArgs e)
