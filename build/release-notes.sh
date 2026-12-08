@@ -5,7 +5,7 @@
 #   build/release-notes.sh 0.1.3 [commit] > notes.md
 #
 # "What's new" lists the commit subjects since the source commit of the previous published
-# release, read from that release's text ("source <sha>"). Phase prefixes (F5: …) are dropped,
+# release, read from that release's text ("source <sha>"), that change the app (src/). Phase prefixes (F5: …) are dropped,
 # and so are CI and test-only commits.
 set -eu
 VERSION="${1:?usage: release-notes.sh <version> [commit]}"
@@ -25,7 +25,7 @@ fi
 
 changes=""
 if [ -n "$previous_sha" ] && git -C "$ROOT" merge-base --is-ancestor "$previous_sha" "$SHA" 2>/dev/null; then
-  changes="$(git -C "$ROOT" log --no-merges --reverse --format=%s "$previous_sha..$SHA" \
+  changes="$(git -C "$ROOT" log --no-merges --reverse --format=%s "$previous_sha..$SHA" -- src \
     | sed -E 's/^F[0-9]+[a-z]?: //' \
     | grep -viE '(^|[^A-Za-z])(CI|tests?)([^A-Za-z]|$)' \
     | sed 's/^/- /' || true)"
