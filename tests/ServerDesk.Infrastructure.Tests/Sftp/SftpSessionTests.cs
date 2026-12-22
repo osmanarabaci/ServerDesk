@@ -62,13 +62,13 @@ public sealed class SftpSessionTests : IAsyncLifetime
         Assert.Equal(VerificationKind.Sha256, upload.Kind);
         Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(source))), upload.Sha256);
         Assert.Equal(new FileInfo(source).Length, reported);
-        Assert.Null(await Session.StatAsync(remote + FileNames.PartialSuffix, Token));
+        Assert.DoesNotContain(await Session.ListAsync(_remote, Token), e => e.Name.EndsWith(FileNames.PartialSuffix, StringComparison.Ordinal));
 
         var target = _local.File("indirilen.bin");
         await Session.DownloadAsync(remote, target, Ignore, Token);
         Assert.Equal(File.ReadAllBytes(source), File.ReadAllBytes(target));
         Assert.Equal(VerificationKind.Sha256, (await Session.VerifyAsync(target, remote, Token)).Kind);
-        Assert.False(File.Exists(target + FileNames.PartialSuffix));
+        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(target)!, "*" + FileNames.PartialSuffix));
     }
 
     [Fact]
@@ -101,7 +101,7 @@ public sealed class SftpSessionTests : IAsyncLifetime
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Session.UploadAsync(big, remote, progress, cancel.Token));
 
         Assert.Equal(VerificationKind.Sha256, (await Session.VerifyAsync(original, remote, Token)).Kind);
-        Assert.Null(await Session.StatAsync(remote + FileNames.PartialSuffix, Token));
+        Assert.DoesNotContain(await Session.ListAsync(_remote, Token), e => e.Name.EndsWith(FileNames.PartialSuffix, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -160,21 +160,50 @@ public sealed class SftpSessionTests : IAsyncLifetime
         public void Report(long value) => report(value);
     }
 
+    private static async Task<string> RunAsync(string command)
+    {
+        var key = SshTerminalSessionTests.RequireServer();
+        var output = new System.Text.StringBuilder();
+        await SshCommandRunner.RunAsync(new SshTarget(SshTerminalSessionTests.Host, SshTerminalSessionTests.Port, "dev"),
+            new SshAuth(null, await File.ReadAllTextAsync(key, Token), null), _ => Task.FromResult(true), command,
+            (text, _) => output.Append(text), Token);
+        return output.ToString().Trim();
+    }
+
+    [Fact]
+    public async Task DeleteAndRename_ActOnTheLink_NotOnWhatItPointsTo()
+    {
+        await RunAsync($"cd '{_remote}' && mkdir hedef baglar && echo a > hedef/a.txt && echo b > hedef/b.txt && ln -s ../hedef/a.txt baglar/dosya"
+                       + " && ln -s ../hedef baglar/klasor && ln -s ../hedef/b.txt tek && ln -s hedef/b.txt eski && ln -s yok kopuk");
+
+        async Task<RemoteEntry> EntryAsync(string name) => Assert.Single(await Session.ListAsync(_remote, Token), e => e.Name == name);
+        await Session.RenameAsync(RemotePath.Combine(_remote, "eski"), RemotePath.Combine(_remote, "yeni"), Token);
+        Assert.Equal("symbolic link", await RunAsync($"stat -c %F '{_remote}/yeni'"));
+        foreach (var name in new[] { "yeni", "tek", "kopuk", "baglar" }) await Session.DeleteAsync(await EntryAsync(name), Token);
+
+        Assert.Equal("a.txt b.txt", await RunAsync($"cd '{_remote}/hedef' && echo *"));
+        Assert.Equal("hedef", await RunAsync($"cd '{_remote}' && echo *"));
+    }
+
+    [Fact]
+    public async Task Upload_LinkPlantedAtAGuessableName_IsNotFollowed()
+    {
+        var remote = RemotePath.Combine(_remote, "rapor.txt");
+        var victim = RemotePath.Combine(_remote, "baskasinin.txt");
+        await RunAsync($"printf dokunma > '{victim}'; ln -s '{victim}' '{remote}{FileNames.PartialSuffix}'");
+
+        await Session.UploadAsync(LocalFile("rapor.txt", 100), remote, Ignore, Token);
+
+        Assert.Equal("dokunma", await RunAsync($"cat '{victim}'"));
+        Assert.Equal("regular file", await RunAsync($"stat -c %F '{remote}'"));
+        Assert.Equal(100, (await Session.StatAsync(remote, Token))!.Size);
+    }
+
     [Fact]
     public async Task Upload_OverExistingFile_KeepsItsPermissions()
     {
-        var key = SshTerminalSessionTests.RequireServer();
         var remote = RemotePath.Combine(_remote, "gizli.conf");
         await Session.UploadAsync(LocalFile("ilk.bin", 100), remote, Ignore, Token);
-
-        async Task<string> RunAsync(string command)
-        {
-            var output = new System.Text.StringBuilder();
-            await SshCommandRunner.RunAsync(new SshTarget(SshTerminalSessionTests.Host, SshTerminalSessionTests.Port, "dev"),
-                new SshAuth(null, await File.ReadAllTextAsync(key, Token), null), _ => Task.FromResult(true), command,
-                (text, _) => output.Append(text), Token);
-            return output.ToString().Trim();
-        }
 
         foreach (var mode in new[] { "600", "750" })
         {
@@ -184,7 +213,7 @@ public sealed class SftpSessionTests : IAsyncLifetime
             var during = "";
             await Session.UploadAsync(source, remote, new SyncProgress(_ =>
             {
-                if (during.Length == 0) during = RunAsync($"stat -c %a '{remote}{FileNames.PartialSuffix}'").GetAwaiter().GetResult();
+                if (during.Length == 0) during = RunAsync($"stat -c %a '{remote}'.*{FileNames.PartialSuffix}").GetAwaiter().GetResult();
             }), Token);
 
             Assert.Equal("600", during);
