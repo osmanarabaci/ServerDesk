@@ -126,7 +126,7 @@ public sealed class SftpSession : IDisposable
         {
             if (await Sftp.ExistsAsync(to, cancellationToken).ConfigureAwait(false))
                 throw new SftpOperationException($"{RemotePath.Name(to)} zaten var.");
-            await Sftp.RenameFileAsync(from, to, cancellationToken).ConfigureAwait(false);
+            await SftpLinkSafe.RenameAsync(Sftp, from, to, cancellationToken).ConfigureAwait(false);
             return true;
         }, $"{RemotePath.Name(from)} yeniden adlandırılamadı");
 
@@ -148,7 +148,7 @@ public sealed class SftpSession : IDisposable
         }
         else
         {
-            await Sftp.DeleteFileAsync(entry.FullPath, cancellationToken).ConfigureAwait(false);
+            await SftpLinkSafe.RemoveAsync(Sftp, entry.FullPath, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -178,15 +178,16 @@ public sealed class SftpSession : IDisposable
     /// <summary>Uploads to a partial file, then replaces <paramref name="remotePath"/> with it.</summary>
     public async Task UploadAsync(string localPath, string remotePath, IProgress<long> progress, CancellationToken cancellationToken)
     {
-        var partial = remotePath + FileNames.PartialSuffix;
+        var partial = PartialPath(remotePath);
         try
         {
             var source = File.OpenRead(localPath);
             await using (source.ConfigureAwait(false))
             {
-                // Replacing a file keeps its permissions, and they already apply while the content arrives.
+                await CreateNewAsync(partial, cancellationToken).ConfigureAwait(false);
+                // Replacing a file keeps its permissions; until then only the owner can read the content.
                 var mode = await ModeAsync(remotePath, cancellationToken).ConfigureAwait(false);
-                var restoreMode = mode is { } existing && await CreatePrivateAsync(partial, existing, cancellationToken).ConfigureAwait(false);
+                var restoreMode = mode is { } existing && await RestrictAsync(partial, existing, cancellationToken).ConfigureAwait(false);
                 await Sftp.UploadFileAsync(source, partial, true, new Forward<UploadFileProgressReport>(r => progress.Report((long)r.TotalBytesUploaded)),
                     cancellationToken).ConfigureAwait(false);
                 if (restoreMode) await SetModeAsync(partial, mode!.Value, cancellationToken).ConfigureAwait(false);
@@ -208,10 +209,10 @@ public sealed class SftpSession : IDisposable
     /// <summary>Downloads to a partial file next to <paramref name="localPath"/>, then moves it into place.</summary>
     public async Task DownloadAsync(string remotePath, string localPath, IProgress<long> progress, CancellationToken cancellationToken)
     {
-        var partial = localPath + FileNames.PartialSuffix;
+        var partial = PartialPath(localPath);
         try
         {
-            var target = new FileStream(partial, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true);
+            var target = new FileStream(partial, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true);
             await using (target.ConfigureAwait(false))
             {
                 await Sftp.DownloadFileAsync(remotePath, target, new Forward<DownloadFileProgressReport>(r => progress.Report((long)r.TotalBytesDownloaded)),
@@ -321,15 +322,21 @@ public sealed class SftpSession : IDisposable
     private Task SetModeAsync(string path, int mode, CancellationToken cancellationToken) =>
         Task.Run(() => Sftp.ChangePermissions(path, (short)(((mode >> 6) & 7) * 100 + ((mode >> 3) & 7) * 10 + (mode & 7))), cancellationToken);
 
+    /// <summary>A name next to <paramref name="path"/> that others cannot guess, so they cannot put a file or link there first.</summary>
+    private static string PartialPath(string path) => $"{path}.{Guid.NewGuid():N}{FileNames.PartialSuffix}";
+
+    /// <summary>Creates an empty file; fails if anything, a link included, already has that name.</summary>
+    private Task CreateNewAsync(string path, CancellationToken cancellationToken) =>
+        Task.Run(() => Sftp.Open(path, FileMode.CreateNew, FileAccess.Write).Dispose(), cancellationToken);
+
     /// <summary>
-    /// Creates the partial file for replacing a file with <paramref name="mode"/>, readable by the owner
-    /// only before anything is written: a new file gets the server's default, often world-readable,
+    /// Makes the still empty partial file for replacing a file with <paramref name="mode"/> readable by
+    /// the owner only: a new file gets the server's default, often world-readable,
     /// which would expose a key file. Returns whether the server lets us set permissions.
     /// </summary>
     /// <exception cref="SftpOperationException">The new file would be open to more users than the old one.</exception>
-    private async Task<bool> CreatePrivateAsync(string partial, int mode, CancellationToken cancellationToken)
+    private async Task<bool> RestrictAsync(string partial, int mode, CancellationToken cancellationToken)
     {
-        await Task.Run(() => Sftp.Create(partial).Dispose(), cancellationToken).ConfigureAwait(false);
         try
         {
             await SetModeAsync(partial, OwnerOnly, cancellationToken).ConfigureAwait(false);
@@ -363,7 +370,7 @@ public sealed class SftpSession : IDisposable
                 return;
             }
             // From here on a cancel must not stop half way.
-            var aside = $"{target}.{Guid.NewGuid():N}{FileNames.PartialSuffix}";
+            var aside = PartialPath(target);
             await Sftp.RenameFileAsync(target, aside, CancellationToken.None).ConfigureAwait(false);
             try
             {
@@ -382,11 +389,11 @@ public sealed class SftpSession : IDisposable
     {
         try
         {
-            if (Sftp.IsConnected) await Sftp.DeleteFileAsync(remotePath, CancellationToken.None).ConfigureAwait(false);
+            if (Sftp.IsConnected) await SftpLinkSafe.RemoveAsync(Sftp, remotePath, CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is SshException or IOException or ObjectDisposedException)
         {
-            // Best effort: a leftover .serverdesk-part file is harmless and visible to the user.
+            // Best effort: a leftover .serverdesk-part file is harmless.
         }
     }
 
