@@ -79,9 +79,9 @@ public sealed class CriticalCommandsTests
     [Fact]
     public void Check_NestedWildcards_DoNotBacktrack()
     {
-        var watch = System.Diagnostics.Stopwatch.StartNew();
+        // A backtracking match would run into the match timeout, which counts as critical (not null).
+        // No clock here: building the rules the first time takes over a second on a slow CI machine.
         Assert.Null(CriticalCommands.Check(new string('a', 20_000), ["a*a*a*a*a*a*a*b"]));
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), $"took {watch.Elapsed}");
     }
 
     [Theory]
