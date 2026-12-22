@@ -24,7 +24,7 @@ public sealed partial class RdpPane : UserControl
     public RdpPane()
     {
         InitializeComponent();
-        _clipboardTimer.Tick += async (_, _) => await SyncLocalClipboardAsync();
+        _clipboardTimer.Tick += async (_, _) => await GuardClipboardAsync(SyncLocalClipboardAsync);
         DesktopHost.SizeChanged += (_, _) => AttachSize();
     }
 
@@ -90,13 +90,29 @@ public sealed partial class RdpPane : UserControl
 
     private IClipboard? Clipboard => TopLevel.GetTopLevel(this)?.Clipboard;
 
-    private void OnRemoteText(string text) => Dispatcher.UIThread.Post(async () =>
+    /// <summary>
+    /// Another app can hold the clipboard, and a copied file can be gone already: the pane says so and
+    /// the session goes on. The poll would otherwise raise the same error every tick.
+    /// </summary>
+    private async Task GuardClipboardAsync(Func<Task> work)
+    {
+        try
+        {
+            await work();
+        }
+        catch (Exception ex)
+        {
+            TransferText.Text = $"Panoya erişilemedi: {ex.Message}";
+        }
+    }
+
+    private void OnRemoteText(string text) => Dispatcher.UIThread.Post(async () => await GuardClipboardAsync(async () =>
     {
         _lastClipboardKey = "T:" + text;
         if (Clipboard is { } clipboard) await clipboard.SetTextAsync(text);
-    });
+    }));
 
-    private void OnRemoteFiles(IReadOnlyList<string> paths) => Dispatcher.UIThread.Post(async () =>
+    private void OnRemoteFiles(IReadOnlyList<string> paths) => Dispatcher.UIThread.Post(async () => await GuardClipboardAsync(async () =>
     {
         if (TopLevel.GetTopLevel(this) is not { Clipboard: { } clipboard, StorageProvider: { } storage }) return;
         var items = new List<IStorageItem>();
@@ -110,7 +126,7 @@ public sealed partial class RdpPane : UserControl
         _lastClipboardKey = FilesKey(paths);
         await clipboard.SetFilesAsync(items);
         TransferText.Text = $"Panoya {items.Count} öğe kopyalandı";
-    });
+    }));
 
     private void OnProgress(long done, long total) => Dispatcher.UIThread.Post(() =>
         TransferText.Text = $"Dosya alınıyor: {done / 1048576.0:0.0} / {total / 1048576.0:0.0} MB");
@@ -123,7 +139,7 @@ public sealed partial class RdpPane : UserControl
     private async void OnSyncClipboard(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
         _lastClipboardKey = null;
-        await SyncLocalClipboardAsync();
+        await GuardClipboardAsync(SyncLocalClipboardAsync);
     }
 
     private async Task SyncLocalClipboardAsync()

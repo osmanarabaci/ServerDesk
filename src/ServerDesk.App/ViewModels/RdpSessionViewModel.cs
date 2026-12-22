@@ -98,10 +98,18 @@ public sealed partial class RdpSessionViewModel : SessionViewModel
             return;
         }
 
-        session.Disconnected += reason => Avalonia.Threading.Dispatcher.UIThread.Post(() => MarkClosed(reason));
+        session.Disconnected += reason => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (Session == session) MarkClosed(reason); // not an earlier connection of this tab
+        });
         try
         {
             var (w, h) = await session.ConnectAsync(new RdpConnectOptions(Host, Port, _user, _password, _domain, width, height), CancellationToken.None);
+            if (_isDisposed)
+            {
+                session.Dispose(); // the tab was closed while connecting: do not leave a hidden session open on the server
+                return;
+            }
             DesktopWidth = w;
             DesktopHeight = h;
             Session = session;
@@ -153,5 +161,11 @@ public sealed partial class RdpSessionViewModel : SessionViewModel
         session?.Dispose();
     }
 
-    public override void Dispose() => DisposeSession();
+    private bool _isDisposed;
+
+    public override void Dispose()
+    {
+        _isDisposed = true;
+        DisposeSession();
+    }
 }

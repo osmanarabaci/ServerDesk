@@ -14,6 +14,7 @@ public static class ServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(paths);
 
+        paths.CreateRoot();
         Directory.CreateDirectory(paths.Logs);
 
         var serilog = new LoggerConfiguration()
@@ -23,6 +24,8 @@ public static class ServiceCollectionExtensions
                 Path.Combine(paths.Logs, "serverdesk-.log"),
                 rollingInterval: RollingInterval.Day,
                 retainedFileCountLimit: 14,
+                fileSizeLimitBytes: 10 * 1024 * 1024,
+                rollOnFileSizeLimit: true,
                 formatProvider: System.Globalization.CultureInfo.InvariantCulture)
             .CreateLogger();
 

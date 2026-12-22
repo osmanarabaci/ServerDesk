@@ -9,7 +9,7 @@ namespace ServerDesk.App.ViewModels;
 /// Trust-on-first-use prompt for SSH host keys and RDP server certificates. An unknown key asks; a
 /// changed key warns loudly and defaults to not connecting. The answer completes <see cref="Result"/>.
 /// </summary>
-public sealed partial class HostKeyPromptViewModel : ObservableObject
+public sealed partial class HostKeyPromptViewModel : ObservableObject, IPrompt<bool>
 {
     private readonly TaskCompletionSource<bool> _result = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -61,7 +61,7 @@ public sealed partial class HostKeyPromptViewModel : ObservableObject
 
     public string Description => (IsChanged, IsCertificate) switch
     {
-        (true, _) => $"Sunucu daha önce güvendiğiniz {(IsCertificate ? "sertifikadan" : "anahtardan")} farklı bir {(IsCertificate ? "sertifika" : "anahtar")} gönderdi. Sunucu yeniden kurulmuş ya da sertifikası yenilenmiş olabilir; ama biri araya girmiş de olabilir (MITM). Emin değilseniz bağlanmayın ve sistem yöneticisine danışın.",
+        (true, _) => $"Sunucu daha önce güvendiğiniz {(IsCertificate ? "sertifikadan" : "anahtardan")} farklı bir {(IsCertificate ? "sertifika" : "anahtar")} gönderdi. Sunucu yeniden kurulmuş ya da {(IsCertificate ? "sertifikası" : "anahtarı")} yenilenmiş olabilir; ama biri araya girmiş de olabilir (MITM). Emin değilseniz bağlanmayın ve sistem yöneticisine danışın.",
         (false, true) => "Sunucunun TLS sertifikası doğrulanamadı (çoğu Windows sunucusu kendinden imzalı sertifika kullanır). Parmak izini sunucu yöneticisinden doğrulayın; güvenirseniz kasaya kaydedilir ve bir dahaki sefere sorulmaz.",
         _ => "Parmak izini sunucu yöneticisinden ya da konsoldan (ssh-keygen -lf /etc/ssh/ssh_host_*_key.pub) doğrulayın. Güvenirseniz anahtar kasaya kaydedilir ve bir dahaki sefere sorulmaz.",
     };
@@ -75,10 +75,13 @@ public sealed partial class HostKeyPromptViewModel : ObservableObject
 
     [RelayCommand]
     private void Reject() => _result.TrySetResult(false);
+
+    /// <summary>Esc or the vault locking: not trusted.</summary>
+    void IPrompt.Cancel() => Reject();
 }
 
 /// <summary>One-time login for an endpoint without a usable profile; nothing is stored.</summary>
-public sealed partial class CredentialPromptViewModel : ObservableObject
+public sealed partial class CredentialPromptViewModel : ObservableObject, IPrompt<(string User, string Password)?>
 {
     private readonly TaskCompletionSource<(string User, string Password)?> _result = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -119,5 +122,5 @@ public sealed partial class CredentialPromptViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void Cancel() => _result.TrySetResult(null);
+    public void Cancel() => _result.TrySetResult(null);
 }

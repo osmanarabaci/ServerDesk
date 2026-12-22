@@ -5,9 +5,12 @@ namespace ServerDesk.Infrastructure.Vault;
 
 /// <summary>
 /// An unlocked vault. Holds the data-encryption key until disposed; dispose it to lock the vault.
+/// Saving and disposing exclude each other: locking waits for a running save, which would otherwise
+/// encrypt the file with a key that is being zeroed.
 /// </summary>
 public sealed class VaultSession : IDisposable
 {
+    private readonly Lock _gate = new();
     private readonly byte[] _dek;
     private VaultHeader _header;
     private bool _disposed;
@@ -33,6 +36,11 @@ public sealed class VaultSession : IDisposable
     public void Save(VaultContents contents)
     {
         ArgumentNullException.ThrowIfNull(contents);
+        lock (_gate) SaveCore(contents);
+    }
+
+    private void SaveCore(VaultContents contents)
+    {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
         var plaintext = VaultPayload.Serialize(contents);
@@ -63,27 +71,33 @@ public sealed class VaultSession : IDisposable
     public void ChangePassword(string newPassword, VaultKdfParameters? kdf = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(newPassword);
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        var parameters = kdf ?? _header.Kdf;
-        if (!parameters.IsAllowed) throw new ArgumentOutOfRangeException(nameof(kdf));
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            var parameters = kdf ?? _header.Kdf;
+            if (!parameters.IsAllowed) throw new ArgumentOutOfRangeException(nameof(kdf));
 
-        var previous = _header;
-        _header = VaultFile.CreateHeader(newPassword, parameters, _dek, previous.VaultId);
-        try
-        {
-            Save(Contents);
-        }
-        catch
-        {
-            _header = previous;
-            throw;
+            var previous = _header;
+            _header = VaultFile.CreateHeader(newPassword, parameters, _dek, previous.VaultId);
+            try
+            {
+                SaveCore(Contents);
+            }
+            catch
+            {
+                _header = previous;
+                throw;
+            }
         }
     }
 
     public void Dispose()
     {
-        if (_disposed) return;
-        CryptographicOperations.ZeroMemory(_dek);
-        _disposed = true;
+        lock (_gate)
+        {
+            if (_disposed) return;
+            CryptographicOperations.ZeroMemory(_dek);
+            _disposed = true;
+        }
     }
 }

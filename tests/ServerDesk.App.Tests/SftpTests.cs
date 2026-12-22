@@ -86,7 +86,7 @@ public sealed class SftpTests
 
             var fixture = new Fixture(app, local);
             app.Shell.OpenSftp(server.Id);
-            await WaitAsync(app, () => fixture.Sftp.IsConnected);
+            await WaitAsync(app, () => fixture.Sftp.IsConnected && fixture.Sftp.RemotePath.Length > 0); // the home folder is listed after connecting
 
             // A fresh remote folder for this test, made through the UI.
             var making = fixture.Sftp.NewRemoteFolderCommand.ExecuteAsync(null);

@@ -126,7 +126,8 @@ public sealed class WinRmClient : IDisposable
         {
             try
             {
-                await SendAsync(Envelope("http://schemas.xmlsoap.org/ws/2004/09/transfer/Delete", shellId, null, null), CancellationToken.None)
+                using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(5)); // also after a timeout: do not wait for a hung server again
+                await SendAsync(Envelope("http://schemas.xmlsoap.org/ws/2004/09/transfer/Delete", shellId, null, null), limit.Token)
                     .ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is HttpRequestException or WinRmException or XmlException or OperationCanceledException)

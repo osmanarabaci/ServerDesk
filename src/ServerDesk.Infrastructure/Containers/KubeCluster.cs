@@ -65,11 +65,16 @@ public sealed class KubeCluster : IDisposable
             var contexts = (config.Contexts ?? []).Select(c => new KubeContext(c.Name, c.ContextDetails?.Cluster ?? "", c.ContextDetails?.Namespace)).ToList();
             return (contexts, config.CurrentContext);
         }
-        catch (Exception ex) when (ex is KubeConfigException or FileNotFoundException or IOException)
+        catch (Exception ex) when (IsConfigFailure(ex))
         {
             return ([], null);
         }
     }
+
+    /// <summary>Missing, unreadable or malformed kubeconfig, or a certificate in it that does not load.</summary>
+    private static bool IsConfigFailure(Exception ex) => ex is KubeConfigException or IOException or UnauthorizedAccessException
+        or YamlDotNet.Core.YamlException or InvalidOperationException or FormatException or ArgumentException
+        or System.Security.Cryptography.CryptographicException;
 
     /// <exception cref="KubeException">The kubeconfig or the context is unusable.</exception>
     public static KubeCluster Connect(KubeContext context)
@@ -80,7 +85,7 @@ public sealed class KubeCluster : IDisposable
             var config = KubernetesClientConfiguration.BuildConfigFromConfigFile(currentContext: context.Name);
             return new KubeCluster(new Kubernetes(config), context);
         }
-        catch (Exception ex) when (ex is KubeConfigException or FileNotFoundException or IOException or InvalidOperationException)
+        catch (Exception ex) when (IsConfigFailure(ex))
         {
             throw new KubeException($"“{context.Name}” context’i kullanılamıyor: {ex.Message}", ex);
         }
@@ -231,6 +236,14 @@ public sealed class KubeCluster : IDisposable
         {
             var reason = ex.Response?.Content is { Length: > 0 } body && TryStatusMessage(body) is { } message ? message : ex.Message;
             throw new KubeException($"{what}: {reason}", ex);
+        }
+        catch (OperationCanceledException ex) when (ex.InnerException is TimeoutException)
+        {
+            throw new KubeException($"{what}: küme zamanında yanıt vermedi.", ex);
+        }
+        catch (ObjectDisposedException ex)
+        {
+            throw new KubeException($"{what}: bağlantı kapatıldı.", ex);
         }
         catch (Exception ex) when (ex is HttpRequestException or WebSocketException or IOException or KubeConfigException)
         {

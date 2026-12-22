@@ -159,4 +159,31 @@ public sealed class SftpSessionTests : IAsyncLifetime
     {
         public void Report(long value) => report(value);
     }
+
+    [Fact]
+    public async Task Upload_OverExistingFile_KeepsItsPermissions()
+    {
+        var key = SshTerminalSessionTests.RequireServer();
+        var remote = RemotePath.Combine(_remote, "gizli.conf");
+        await Session.UploadAsync(LocalFile("ilk.bin", 100), remote, Ignore, Token);
+
+        async Task<string> RunAsync(string command)
+        {
+            var output = new System.Text.StringBuilder();
+            await SshCommandRunner.RunAsync(new SshTarget(SshTerminalSessionTests.Host, SshTerminalSessionTests.Port, "dev"),
+                new SshAuth(null, await File.ReadAllTextAsync(key, Token), null), _ => Task.FromResult(true), command,
+                (text, _) => output.Append(text), Token);
+            return output.ToString().Trim();
+        }
+
+        foreach (var mode in new[] { "600", "750" })
+        {
+            await RunAsync($"chmod {mode} '{remote}'");
+            var source = LocalFile($"yeni-{mode}.bin", 200 + mode[0]);
+            await Session.UploadAsync(source, remote, Ignore, Token);
+
+            Assert.Equal(mode, await RunAsync($"stat -c %a '{remote}'"));
+            Assert.Equal(VerificationKind.Sha256, (await Session.VerifyAsync(source, remote, Token)).Kind);
+        }
+    }
 }

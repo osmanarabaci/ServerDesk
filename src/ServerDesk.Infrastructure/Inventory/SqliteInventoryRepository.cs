@@ -110,7 +110,9 @@ public sealed class SqliteInventoryRepository : IInventoryRepository
                 }),
                 transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
         }, error => error == SqliteConstraintUnique
-            ? $"'{server.Name}' adında bir sunucu zaten var ya da aynı protokol ve port iki kez tanımlı."
+            ? server.Endpoints.GroupBy(e => (e.Protocol, e.Port)).Any(g => g.Count() > 1)
+                ? "Aynı protokol ve port iki kez tanımlı."
+                : $"'{server.Name}' adında bir sunucu zaten var."
             : "Sunucu, var olmayan bir gruba veya etikete bağlanamaz.", cancellationToken);
     }
 

@@ -34,7 +34,7 @@ public abstract class TerminalBackend : IDisposable
     {
         get
         {
-            lock (_gate) return _pending.Length > 0;
+            lock (_gate) return !IsDisposed && _pending.Length > 0;
         }
     }
 
@@ -43,7 +43,7 @@ public abstract class TerminalBackend : IDisposable
     {
         lock (_gate)
         {
-            if (_pending.Length == 0) return null;
+            if (IsDisposed || _pending.Length == 0) return null;
 
             var buffer = _pending.GetBuffer();
             var count = (int)Math.Min(_pending.Length, maxBytes);

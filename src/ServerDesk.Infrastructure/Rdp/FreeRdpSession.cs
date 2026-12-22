@@ -19,9 +19,7 @@ public sealed unsafe partial class FreeRdpSession : IRdpSession
     private int _disconnectRaised;
 
     // Files copied on the server land here; removed when the session ends.
-    private readonly string _downloadDir = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "ServerDesk", "rdp-clipboard", Guid.NewGuid().ToString("N"));
+    private readonly string _downloadDir = Path.Combine(DownloadRoot, Guid.NewGuid().ToString("N"));
 
     private static readonly TimeSpan CertificateDecisionTimeout = TimeSpan.FromMinutes(5);
 
@@ -56,7 +54,7 @@ public sealed unsafe partial class FreeRdpSession : IRdpSession
 
     public bool SupportsClipboard => true;
 
-    public string Fingerprint => Marshal.PtrToStringUTF8(sd_get_fingerprint(_session)) ?? "";
+    public string Fingerprint => _session == IntPtr.Zero ? "" : Marshal.PtrToStringUTF8(sd_get_fingerprint(_session)) ?? "";
 
     public event Action<int, int, int, int>? FrameUpdated;
     public event Action<int, int>? DesktopResized;
@@ -83,45 +81,83 @@ public sealed unsafe partial class FreeRdpSession : IRdpSession
             return (width, height);
         }, cancellationToken);
 
-    public void CopyRegion(int x, int y, int width, int height, IntPtr destination, int destinationStride) =>
-        sd_copy_region(_session, x, y, width, height, (byte*)destination, destinationStride);
+    // Called on the UI thread, like Dispose. The clipboard poll and queued frames can still arrive after
+    // the session was closed; the shim must not see its freed (null) handle.
 
-    public void SendKey(ushort scancode, bool extended, bool down) =>
-        sd_send_key(_session, scancode, extended ? 1 : 0, down ? 1 : 0);
+    public void CopyRegion(int x, int y, int width, int height, IntPtr destination, int destinationStride)
+    {
+        if (_session != IntPtr.Zero) sd_copy_region(_session, x, y, width, height, (byte*)destination, destinationStride);
+    }
 
-    public void SendMouseMove(int x, int y) => sd_mouse_move(_session, x, y);
+    public void SendKey(ushort scancode, bool extended, bool down)
+    {
+        if (_session != IntPtr.Zero) sd_send_key(_session, scancode, extended ? 1 : 0, down ? 1 : 0);
+    }
+
+    public void SendMouseMove(int x, int y)
+    {
+        if (_session != IntPtr.Zero) sd_mouse_move(_session, x, y);
+    }
 
     public void SendMouseButton(RdpMouseButton button, bool down, int x, int y)
     {
+        if (_session == IntPtr.Zero) return;
         sd_mouse_move(_session, x, y);
         sd_mouse_button(_session, (int)button, down ? 1 : 0, x, y);
     }
 
-    public void SendWheel(int delta, bool horizontal, int x, int y) =>
-        sd_mouse_wheel(_session, delta, horizontal ? 1 : 0, x, y);
+    public void SendWheel(int delta, bool horizontal, int x, int y)
+    {
+        if (_session != IntPtr.Zero) sd_mouse_wheel(_session, delta, horizontal ? 1 : 0, x, y);
+    }
 
-    public void SetLocalClipboardText(string text) => sd_set_clipboard_text(_session, text);
+    public void SetLocalClipboardText(string text)
+    {
+        if (_session != IntPtr.Zero) sd_set_clipboard_text(_session, text);
+    }
 
     public void SetLocalClipboardFiles(IReadOnlyList<string> paths)
     {
+        if (_session == IntPtr.Zero) return;
         // RFC 2483 URI list; Uri escapes spaces and non-ASCII names.
         var uriList = string.Concat(paths.Select(p => new Uri(p).AbsoluteUri + "\r\n"));
         sd_set_clipboard_files(_session, uriList);
     }
 
+    /// <summary>
+    /// Closes the session off the caller's thread: a server that stopped answering can hold the
+    /// disconnect for seconds, which would freeze the window.
+    /// </summary>
     public void Dispose()
     {
-        if (_session == IntPtr.Zero) return;
-        sd_disconnect(_session);
-        sd_free(_session);
+        var session = _session;
+        if (session == IntPtr.Zero) return;
         _session = IntPtr.Zero;
-        _self.Free();
+        _ = Task.Run(() =>
+        {
+            // Still busy after the wait: leak the session rather than free memory its thread is using.
+            if (sd_disconnect(session) == 0) return;
+            sd_free(session);
+            _self.Free();
+            DeleteDirectory(_downloadDir);
+        });
+    }
+
+    private static string DownloadRoot => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ServerDesk", "rdp-clipboard");
+
+    /// <summary>Removes files copied from servers that an earlier run left behind (crash, forced quit). Call at start-up only.</summary>
+    public static void DeleteLeftoverDownloads() => DeleteDirectory(DownloadRoot);
+
+    private static void DeleteDirectory(string path)
+    {
         try
         {
-            Directory.Delete(_downloadDir, recursive: true);
+            if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            // In use or not ours; the next start tries again.
         }
     }
 
@@ -234,7 +270,7 @@ public sealed unsafe partial class FreeRdpSession : IRdpSession
     private static partial void sd_set_download_dir(IntPtr session, string dir);
 
     [LibraryImport(Lib)]
-    private static partial void sd_disconnect(IntPtr session);
+    private static partial int sd_disconnect(IntPtr session);
 
     [LibraryImport(Lib)]
     private static partial void sd_free(IntPtr session);

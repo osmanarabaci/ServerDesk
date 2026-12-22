@@ -116,7 +116,7 @@ public sealed class HealthMonitor : IDisposable
                 await gate.WaitAsync(cancel.Token);
                 try
                 {
-                    return await MeasureAsync(server, cancel.Token);
+                    return await MeasureSafelyAsync(server, cancel.Token);
                 }
                 finally
                 {
@@ -148,7 +148,7 @@ public sealed class HealthMonitor : IDisposable
         Changed?.Invoke(this, EventArgs.Empty);
         try
         {
-            var sample = await MeasureAsync(server, CancellationToken.None);
+            var sample = await MeasureSafelyAsync(server, CancellationToken.None);
             Remember(sample);
             await SaveAsync([sample]);
             return sample;
@@ -157,6 +157,20 @@ public sealed class HealthMonitor : IDisposable
         {
             _checking.Remove(server.Id);
             Changed?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>One server with an odd address or reply must not end the scan of all the others.</summary>
+    private async Task<HealthSample> MeasureSafelyAsync(Server server, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await MeasureAsync(server, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return new HealthSample(server.Id, DateTimeOffset.Now, HealthStatus.Unknown, null, null, null, null, null, null,
+                $"Kontrol edilemedi: {ex.Message}");
         }
     }
 

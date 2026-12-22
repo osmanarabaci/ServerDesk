@@ -220,7 +220,7 @@ public sealed partial class CredentialsViewModel : ObservableObject
                 IsRevealed = true;
             }
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Error = $"Dosya okunamadı: {ex.Message}";
         }
@@ -281,9 +281,13 @@ public sealed partial class CredentialsViewModel : ObservableObject
             SelectedItem = Items.FirstOrDefault(i => i.Id == credential.Id);
             _toast($"{credential.Label} kasaya kaydedildi");
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Error = $"Kasa kaydedilemedi: {ex.Message}";
+        }
+        catch (InvalidOperationException)
+        {
+            Error = "Kasa kilitlendi; profil kaydedilmedi."; // locked while saving (ObjectDisposedException included)
         }
         finally
         {
@@ -305,8 +309,16 @@ public sealed partial class CredentialsViewModel : ObservableObject
             return;
         }
 
-        await _store.UnassignCredentialAsync(credential.Id);
-        await _vault.DeleteCredentialAsync(credential.Id);
+        try
+        {
+            await _store.UnassignCredentialAsync(credential.Id);
+            await _vault.DeleteCredentialAsync(credential.Id);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            Error = $"Profil silinemedi: {ex.Message}";
+            return;
+        }
         _toast($"{credential.Label} silindi");
         Reload();
         if (Items.Count > 0) SelectedItem = Items[0]; else New();

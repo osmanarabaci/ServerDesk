@@ -88,6 +88,8 @@ public sealed class DbSession : IAsyncDisposable
     private readonly DbConnection _connection;
     private readonly SshConnection? _tunnel;
     private readonly ForwardedPortLocal? _forward;
+    // The drivers run one command at a time per connection; the table list may still be loading when a query starts.
+    private readonly SemaphoreSlim _busy = new(1, 1);
     private bool _sessionReadOnly;
 
     private DbSession(DbEngine engine, DbConnection connection, SshConnection? tunnel, ForwardedPortLocal? forward)
@@ -282,6 +284,7 @@ public sealed class DbSession : IAsyncDisposable
                  "WHERE (DATABASE() IS NULL AND table_schema NOT IN ('mysql', 'information_schema', 'performance_schema', 'sys')) " +
                  "OR table_schema = DATABASE() ORDER BY 1, 2",
         };
+        await _busy.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             var command = _connection.CreateCommand();
@@ -298,9 +301,13 @@ public sealed class DbSession : IAsyncDisposable
                 }
             }
         }
-        catch (DbException ex)
+        catch (Exception ex) when (IsFailure(ex))
         {
             throw new DbSessionException($"Tablolar listelenemedi: {ex.Message}", ex);
+        }
+        finally
+        {
+            _busy.Release();
         }
     }
 
@@ -313,6 +320,7 @@ public sealed class DbSession : IAsyncDisposable
     public async Task<QueryResult> ExecuteAsync(string sql, bool readOnly, int maxRows, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sql);
+        await _busy.WaitAsync(cancellationToken).ConfigureAwait(false);
         var clock = Stopwatch.StartNew();
         try
         {
@@ -327,7 +335,7 @@ public sealed class DbSession : IAsyncDisposable
             }
             try
             {
-                var result = await ReadAsync(sql, transaction, maxRows, cancellationToken).ConfigureAwait(false);
+                var result = await ReadAsync(sql, transaction, maxRows, stopAtLimit: readOnly, cancellationToken).ConfigureAwait(false);
                 // MySQL answers a cancelled SLEEP() with a normal result; a cancel always wins.
                 cancellationToken.ThrowIfCancellationRequested();
                 return result with { Elapsed = clock.Elapsed, RolledBack = transaction is not null };
@@ -340,7 +348,7 @@ public sealed class DbSession : IAsyncDisposable
                     {
                         await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
                     }
-                    catch (Exception ex) when (ex is DbException or InvalidOperationException)
+                    catch (Exception ex) when (IsFailure(ex))
                     {
                         // The batch ended the transaction itself (or the server did on error).
                     }
@@ -348,15 +356,22 @@ public sealed class DbSession : IAsyncDisposable
                 }
             }
         }
-        catch (DbException ex) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception ex) when (IsFailure(ex) && !cancellationToken.IsCancellationRequested)
         {
             throw new DbSessionException(ex.Message, ex);
         }
-        catch (DbException ex)
+        catch (Exception ex) when (IsFailure(ex))
         {
             throw new OperationCanceledException("Sorgu iptal edildi.", ex, cancellationToken);
         }
+        finally
+        {
+            _busy.Release();
+        }
     }
+
+    /// <summary>A lost or closed connection surfaces as I/O or invalid-operation errors, not always as a DbException.</summary>
+    private static bool IsFailure(Exception ex) => ex is DbException or InvalidOperationException or IOException or TimeoutException;
 
     /// <summary>PostgreSQL and MySQL keep a read-only session default too, so statements that end the transaction stay read-only.</summary>
     private async Task SetSessionReadOnlyAsync(bool readOnly, CancellationToken cancellationToken)
@@ -384,7 +399,12 @@ public sealed class DbSession : IAsyncDisposable
         }
     }
 
-    private async Task<QueryResult> ReadAsync(string sql, DbTransaction? transaction, int maxRows, CancellationToken cancellationToken)
+    /// <param name="stopAtLimit">
+    /// Stop the query once enough rows arrived instead of receiving the rest of the table. Only for
+    /// read-only runs: cancelling would also skip later statements of the text.
+    /// </param>
+    private async Task<QueryResult> ReadAsync(string sql, DbTransaction? transaction, int maxRows, bool stopAtLimit,
+        CancellationToken cancellationToken)
     {
         var command = _connection.CreateCommand();
         await using (command.ConfigureAwait(false))
@@ -393,7 +413,8 @@ public sealed class DbSession : IAsyncDisposable
             command.Transaction = transaction;
             command.CommandTimeout = (int)CommandTimeout.TotalSeconds;
             var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            await using (reader.ConfigureAwait(false))
+            var stopped = false;
+            try
             {
                 List<string> columns = [];
                 var rows = new List<string?[]>();
@@ -410,13 +431,47 @@ public sealed class DbSession : IAsyncDisposable
                             break;
                         }
                         var row = new string?[reader.FieldCount];
-                        for (var i = 0; i < row.Length; i++) row[i] = Format(reader.GetValue(i));
+                        for (var i = 0; i < row.Length; i++) row[i] = Cell(reader, i);
                         rows.Add(row);
+                    }
+                    if (truncated && stopAtLimit)
+                    {
+                        stopped = true;
+                        command.Cancel();
+                        break;
                     }
                 }
                 while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false));
-                return new QueryResult(columns, rows, truncated, reader.RecordsAffected, TimeSpan.Zero, false);
+                return new QueryResult(columns, rows, truncated, stopped ? -1 : reader.RecordsAffected, TimeSpan.Zero, false);
             }
+            finally
+            {
+                try
+                {
+                    await reader.DisposeAsync().ConfigureAwait(false);
+                }
+                catch (Exception ex) when (stopped && IsFailure(ex))
+                {
+                    // Our own cancel, reported while the reader closes.
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// A value the driver cannot convert (MySQL's 0000-00-00, SQL Server geography, PostgreSQL types
+    /// without a mapping) must not fail the whole result.
+    /// </summary>
+    private static string? Cell(DbDataReader reader, int column)
+    {
+        try
+        {
+            return Format(reader.GetValue(column));
+        }
+        catch (Exception ex) when (ex is InvalidCastException or NotSupportedException or FormatException or OverflowException
+                                       or ArgumentException or FileNotFoundException or TypeLoadException)
+        {
+            return $"‹{reader.GetDataTypeName(column)}: gösterilemiyor›";
         }
     }
 

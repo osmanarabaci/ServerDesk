@@ -135,7 +135,14 @@ public sealed class DockerHost : IDisposable
     {
         var output = await CheckedAsync($"{_docker} inspect {CommandTemplate.Quote(container)}", "Ayrıntılar alınamadı", cancellationToken)
             .ConfigureAwait(false);
-        return ParseInspect(output);
+        try
+        {
+            return ParseInspect(output);
+        }
+        catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or IndexOutOfRangeException)
+        {
+            throw new DockerException("Ayrıntılar okunamadı: docker inspect çıktısı beklenen biçimde değil.", ex);
+        }
     }
 
     internal static List<KeyValuePair<string, string>> ParseInspect(string output)
@@ -258,7 +265,7 @@ public sealed class DockerHost : IDisposable
             await ssh.ExecuteAsync(cancellationToken).ConfigureAwait(false);
             return (ssh.ExitStatus ?? -1, ssh.Result, ssh.Error);
         }
-        catch (Exception ex) when (ex is SshException or IOException)
+        catch (Exception ex) when (ex is SshException or IOException or ObjectDisposedException)
         {
             throw new DockerException($"Sunucuyla bağlantı koptu: {ex.Message}", ex);
         }

@@ -37,17 +37,22 @@ public sealed class UpdateService
 
     public string? CurrentVersion => _manager?.CurrentVersion?.ToString();
 
-    /// <summary>The newer release, or null when up to date, offline or disabled.</summary>
+    /// <summary>Why the last check gave no answer (offline, feed unreachable); null when it did.</summary>
+    public string? LastCheckError { get; private set; }
+
+    /// <summary>The newer release, or null when up to date, offline (<see cref="LastCheckError"/>) or disabled.</summary>
     public async Task<UpdateInfo?> CheckAsync()
     {
+        LastCheckError = null;
         if (_manager is null) return null;
         try
         {
             return await _manager.CheckForUpdatesAsync().ConfigureAwait(true);
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException or TaskCanceledException)
+        catch (Exception ex)
         {
-            return null; // offline or the feed is unreachable: try again next launch
+            LastCheckError = ex.Message; // offline, feed unreachable or not readable: the next check tries again
+            return null;
         }
     }
 

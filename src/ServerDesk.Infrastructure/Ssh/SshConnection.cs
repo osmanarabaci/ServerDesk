@@ -47,6 +47,7 @@ public sealed class SshConnection : IDisposable
     /// Decides whether to trust the server's key. Called on a background thread during the key
     /// exchange, which waits for the answer (the UI may ask the user).
     /// </param>
+    /// <exception cref="SshSessionException">The private key cannot be read.</exception>
     public SshConnection(SshTarget target, SshAuth auth, Func<SshHostKey, Task<bool>> verifyHostKey)
         : this(target, auth, verifyHostKey, info => new SshClient(info))
     {
@@ -84,9 +85,17 @@ public sealed class SshConnection : IDisposable
     {
         if (auth.PrivateKey is { Length: > 0 } key)
         {
-            using var stream = new MemoryStream(Encoding.UTF8.GetBytes(key.TrimEnd() + "\n"));
-            var file = string.IsNullOrEmpty(auth.Passphrase) ? new PrivateKeyFile(stream) : new PrivateKeyFile(stream, auth.Passphrase);
-            return [new PrivateKeyAuthenticationMethod(user, file)];
+            try
+            {
+                using var stream = new MemoryStream(Encoding.UTF8.GetBytes(key.TrimEnd() + "\n"));
+                var file = string.IsNullOrEmpty(auth.Passphrase) ? new PrivateKeyFile(stream) : new PrivateKeyFile(stream, auth.Passphrase);
+                return [new PrivateKeyAuthenticationMethod(user, file)];
+            }
+            catch (Exception ex) when (ex is SshException or FormatException or ArgumentException or InvalidOperationException
+                                           or NotSupportedException or System.Security.Cryptography.CryptographicException)
+            {
+                throw new SshSessionException($"Özel anahtar okunamadı: {ex.Message}", ex);
+            }
         }
 
         var password = auth.Password ?? "";
@@ -102,8 +111,15 @@ public sealed class SshConnection : IDisposable
     private void OnHostKeyReceived(object? sender, HostKeyEventArgs e)
     {
         HostKey = new SshHostKey(_target.Host, _target.Port, e.HostKeyName, "SHA256:" + e.FingerPrintSHA256);
-        var decision = _verifyHostKey(HostKey);
-        e.CanTrust = decision.Wait(HostKeyDecisionTimeout) && decision.Result;
+        try
+        {
+            var decision = _verifyHostKey(HostKey);
+            e.CanTrust = decision.Wait(HostKeyDecisionTimeout) && decision.Result;
+        }
+        catch (AggregateException)
+        {
+            e.CanTrust = false; // no answer (e.g. the app is closing) is not a yes
+        }
         _hostKeyRejected = !e.CanTrust;
     }
 
@@ -125,6 +141,10 @@ public sealed class SshConnection : IDisposable
         catch (SocketException ex)
         {
             throw new SshSessionException($"{_target.Host}:{_target.Port} adresine ulaşılamadı: {ex.Message}", ex);
+        }
+        catch (ObjectDisposedException ex)
+        {
+            throw new SshSessionException("Bağlantı kurulurken kapatıldı.", ex);
         }
         catch (Exception ex) when (ex is SshException or TimeoutException or IOException)
         {

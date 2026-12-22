@@ -58,7 +58,7 @@ internal sealed class VaultHeader
     public static VaultHeader Read(ReadOnlySpan<byte> source)
     {
         if (source.Length < Size || !source[..Magic.Length].SequenceEqual(Magic))
-            throw new VaultFormatException("Bu dosya bir ServerDesk kasası değil.");
+            throw new VaultFormatException("Bu dosya bir ServerDesk kasası değil.") { IsUnrecognized = true };
 
         var version = BinaryPrimitives.ReadUInt16LittleEndian(source[VersionOffset..]);
         if (version != CurrentFormatVersion)

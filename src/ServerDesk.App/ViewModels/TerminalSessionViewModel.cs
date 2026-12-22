@@ -34,6 +34,7 @@ public sealed partial class TerminalSessionViewModel : SessionViewModel
     private readonly string _connectedText;
     private readonly object _flushGate = new();
     private TerminalBackend? _session;
+    private CancellationTokenSource? _connecting;
     private ITerminalSurface? _surface;
     private bool _flushScheduled;
     private int _columns = 80;
@@ -92,21 +93,38 @@ public sealed partial class TerminalSessionViewModel : SessionViewModel
     {
         State = SessionState.Connecting;
         await WriteLocalAsync($"\x1b[90m{_banner}\x1b[0m\r\n");
-        var session = _create();
-        session.OutputAvailable += ScheduleFlush;
-        session.Closed += reason => Dispatcher.UIThread.Post(() => OnClosed(reason));
-        _session = session;
+        if (_isDisposed) return;
+        using var cancel = new CancellationTokenSource();
+        _connecting = cancel;
+        TerminalBackend? session = null;
         try
         {
-            await session.ConnectAsync(_columns, _rows, CancellationToken.None);
+            var created = session = _create();
+            created.OutputAvailable += ScheduleFlush;
+            // A session replaced by "Yeniden bağlan" must not close the new one.
+            created.Closed += reason => Dispatcher.UIThread.Post(() =>
+            {
+                if (_session == created) OnClosed(reason);
+            });
+            _session = created;
+            await created.ConnectAsync(_columns, _rows, cancel.Token);
+            if (_session != created) return; // the tab was closed meanwhile
             State = SessionState.Connected;
             if (InitialCommand is { } command) session.Write("exec " + command + "\n");
             Meta = $"{session.Description} · {_columns}×{_rows}";
         }
-        catch (Exception ex) when (ex is SshSessionException or Infrastructure.Containers.KubeException)
+        catch (Exception ex)
         {
-            OnClosed(ex.Message);
-            await WriteLocalAsync($"\r\n\x1b[31m{ex.Message}\x1b[0m\r\n");
+            // Anything else left uncaught here would leave the tab at "Bağlanıyor…" for good.
+            if (_isDisposed || _session != session) return;
+            session?.Dispose();
+            var message = ex is SshSessionException or Infrastructure.Containers.KubeException ? ex.Message : $"Bağlantı kurulamadı: {ex.Message}";
+            OnClosed(message);
+            await WriteLocalAsync($"\r\n\x1b[31m{message}\x1b[0m\r\n");
+        }
+        finally
+        {
+            if (_connecting == cancel) _connecting = null;
         }
     }
 
@@ -158,14 +176,20 @@ public sealed partial class TerminalSessionViewModel : SessionViewModel
 
     private async Task FlushAsync()
     {
-        if (_surface is { } surface)
+        try
         {
-            // Awaiting each write keeps the webview from queueing unbounded script calls.
-            while (_session?.TryDrain(MaxChunkBytes) is { } chunk)
-                await surface.WriteAsync(chunk);
+            if (_surface is { } surface)
+            {
+                // Awaiting each write keeps the webview from queueing unbounded script calls.
+                while (_session?.TryDrain(MaxChunkBytes) is { } chunk)
+                    await surface.WriteAsync(chunk);
+            }
         }
-
-        lock (_flushGate) _flushScheduled = false;
+        finally
+        {
+            // Also after a failed write: otherwise the terminal would never show output again.
+            lock (_flushGate) _flushScheduled = false;
+        }
         if (_surface is not null && _session?.HasPending == true) ScheduleFlush();
     }
 
@@ -179,8 +203,12 @@ public sealed partial class TerminalSessionViewModel : SessionViewModel
         await ConnectAsync();
     }
 
+    private bool _isDisposed;
+
     public override void Dispose()
     {
+        _isDisposed = true;
+        _connecting?.Cancel();
         _session?.Dispose();
         _session = null;
         _surface = null;

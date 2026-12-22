@@ -245,4 +245,59 @@ public sealed class VaultFileTests : IDisposable
             Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(VaultPath));
         }
     }
+
+    [Fact]
+    public void RestoreBackup_ReplacesDamagedVaultAndKeepsTheDamagedFile()
+    {
+        using (var session = VaultFile.Create(VaultPath, Password, FastKdf))
+        {
+            session.Save(Sample("önceki"));
+            session.Save(Sample("son"));
+        }
+        var damaged = File.ReadAllBytes(VaultPath);
+        damaged[^20] ^= 0xFF;
+        File.WriteAllBytes(VaultPath, damaged);
+        Assert.Throws<VaultCorruptedException>(() => VaultFile.Open(VaultPath, Password));
+
+        // A wrong password changes nothing.
+        Assert.Throws<VaultPasswordException>(() => VaultFile.RestoreBackup(VaultPath, "yanlış-parola"));
+        Assert.Equal(damaged, File.ReadAllBytes(VaultPath));
+
+        using (var restored = VaultFile.RestoreBackup(VaultPath, Password))
+            Assert.Equal("önceki", restored.Contents.Credentials[0].Label);
+
+        Assert.Equal(damaged, File.ReadAllBytes(VaultFile.DamagedPath(VaultPath)));
+        using var reopened = VaultFile.Open(VaultPath, Password);
+        Assert.Equal("önceki", reopened.Contents.Credentials[0].Label);
+        using var backup = VaultFile.OpenBackup(VaultPath, Password);
+        Assert.Equal("önceki", backup.Contents.Credentials[0].Label);
+    }
+
+    [Fact]
+    public async Task Dispose_WhileSaving_NeverLeavesAnUnreadableVault()
+    {
+        for (var round = 0; round < 25; round++)
+        {
+            var path = _temp.File($"race-{round}.sdvault");
+            var session = VaultFile.Create(path, Password, FastKdf);
+            // Large enough that locking lands inside the encryption.
+            var contents = new VaultContents(Enumerable.Range(0, 2000).Select(i =>
+                new VaultCredential(Guid.NewGuid(), CredentialKind.Password, $"c{i}", "u", new string('x', 500), null, null, At, At)).ToList());
+            var saving = Task.Run(() =>
+            {
+                try
+                {
+                    while (true) session.Save(contents);
+                }
+                catch (ObjectDisposedException)
+                {
+                }
+            }, TestContext.Current.CancellationToken);
+            await Task.Delay(5 + round % 7, TestContext.Current.CancellationToken);
+            session.Dispose();
+            await saving;
+
+            using var reopened = VaultFile.Open(path, Password);
+        }
+    }
 }

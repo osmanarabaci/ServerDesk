@@ -32,7 +32,7 @@ public sealed partial class LockViewModel : ObservableObject
     public string VaultPathText { get; }
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(SubmitCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SubmitCommand), nameof(RestoreBackupCommand))]
     public partial string Password { get; set; } = "";
 
     [ObservableProperty]
@@ -50,12 +50,20 @@ public sealed partial class LockViewModel : ObservableObject
     public bool HasNotice => Notice.Length > 0;
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(SubmitCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SubmitCommand), nameof(RestoreBackupCommand))]
     public partial bool IsBusy { get; set; }
 
     public bool HasError => Error.Length > 0;
 
+    /// <summary>The vault file is damaged and its previous save can be tried.</summary>
+    [ObservableProperty]
+    public partial bool CanRestoreBackup { get; private set; }
+
     private bool CanSubmit() => !IsBusy && Password.Length > 0;
+
+    /// <summary>Opens the previous save with the typed password and makes it the vault.</summary>
+    [RelayCommand(CanExecute = nameof(CanSubmit))]
+    private Task RestoreBackupAsync() => OpenAsync(() => _vault.RestoreBackupAsync(Password), isBackup: true);
 
     [RelayCommand(CanExecute = nameof(CanSubmit))]
     private async Task SubmitAsync()
@@ -75,13 +83,16 @@ public sealed partial class LockViewModel : ObservableObject
             }
         }
 
+        await OpenAsync(() => IsCreating ? _vault.CreateAsync(Password) : _vault.UnlockAsync(Password), isBackup: false);
+    }
+
+    private async Task OpenAsync(Func<Task> open, bool isBackup)
+    {
+        Error = "";
         IsBusy = true;
         try
         {
-            if (IsCreating)
-                await _vault.CreateAsync(Password);
-            else
-                await _vault.UnlockAsync(Password);
+            await open();
             Reset();
         }
         catch (VaultPasswordException)
@@ -90,13 +101,16 @@ public sealed partial class LockViewModel : ObservableObject
         }
         catch (VaultCorruptedException)
         {
-            Error = "Kasa dosyası bozuk. Yedekten kurtarma sonraki sürümde.";
+            CanRestoreBackup = !isBackup && _vault.HasBackup;
+            Error = CanRestoreBackup ? "Kasa dosyası bozuk. Bir önceki kaydı açabilirsiniz." : "Kasa dosyası bozuk ve açılabilir bir yedeği yok.";
         }
         catch (VaultFormatException ex)
         {
+            // Not for a vault of a newer ServerDesk: its previous save would replace a perfectly good file.
+            CanRestoreBackup = !isBackup && ex.IsUnrecognized && _vault.HasBackup;
             Error = ex.Message;
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Error = $"Kasa dosyasına erişilemedi: {ex.Message}";
         }
@@ -112,6 +126,7 @@ public sealed partial class LockViewModel : ObservableObject
         Password = "";
         ConfirmPassword = "";
         Error = "";
+        CanRestoreBackup = false;
         if (IsCreating && _vault.Exists)
         {
             IsCreating = false;

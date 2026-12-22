@@ -42,6 +42,29 @@ public static class VaultFile
     /// <summary>Opens the backup of <paramref name="path"/>; saving the session writes to <paramref name="path"/>.</summary>
     public static VaultSession OpenBackup(string path, string password) => Open(BackupPath(path), path, password);
 
+    /// <summary>Where <see cref="RestoreBackup"/> keeps the damaged file.</summary>
+    public static string DamagedPath(string path) => path + ".corrupt";
+
+    /// <summary>
+    /// Makes the backup the vault again. The backup is opened first, so a wrong password or a bad
+    /// backup changes nothing; the damaged file is kept as <see cref="DamagedPath"/>.
+    /// </summary>
+    public static VaultSession RestoreBackup(string path, string password)
+    {
+        var session = OpenBackup(path, password);
+        try
+        {
+            if (File.Exists(path)) File.Move(path, DamagedPath(path), overwrite: true);
+            session.Save(session.Contents); // no file in place: the backup itself stays untouched
+            return session;
+        }
+        catch
+        {
+            session.Dispose();
+            throw;
+        }
+    }
+
     internal static VaultHeader CreateHeader(string password, VaultKdfParameters kdf, ReadOnlySpan<byte> dek, Guid vaultId)
     {
         var header = new VaultHeader
@@ -82,7 +105,7 @@ public static class VaultFile
             // Too short to hold a body: corrupted if it starts like a vault, otherwise not a vault.
             if (bytes.Length >= 8 && bytes.AsSpan(0, 8).SequenceEqual("SDVAULT\0"u8))
                 throw new VaultCorruptedException("Kasa dosyası eksik.");
-            throw new VaultFormatException("Bu dosya bir ServerDesk kasası değil.");
+            throw new VaultFormatException("Bu dosya bir ServerDesk kasası değil.") { IsUnrecognized = true };
         }
 
         var header = VaultHeader.Read(bytes);

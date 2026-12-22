@@ -73,7 +73,7 @@ public sealed partial class DatabasesViewModel : ObservableObject
     public bool HasConnections => Connections.Count > 0;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanTunnel), nameof(IsProduction))]
+    [NotifyPropertyChangedFor(nameof(CanTunnel), nameof(IsProduction), nameof(CanReconnect))]
     public partial DbConnectionItem? SelectedConnection { get; set; }
 
     public bool IsProduction => SelectedConnection?.IsProduction == true;
@@ -87,10 +87,12 @@ public sealed partial class DatabasesViewModel : ObservableObject
     public ObservableCollection<DbObjectRow> Objects { get; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsConnected), nameof(CanRun))]
+    [NotifyPropertyChangedFor(nameof(IsConnected), nameof(CanRun), nameof(CanReconnect))]
     public partial bool Connected { get; private set; }
 
     public bool IsConnected => Connected;
+
+    public bool CanReconnect => SelectedConnection is not null && !Connected;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanRun))]
@@ -117,7 +119,7 @@ public sealed partial class DatabasesViewModel : ObservableObject
     public partial IReadOnlyList<string[]> Rows { get; private set; } = [];
 
     [ObservableProperty]
-    public partial string StatusText { get; private set; } = "Hazır · ⌘↵ ile çalıştırın";
+    public partial string StatusText { get; private set; } = Views.KeyHint.Localize("Hazır · ⌘↵ ile çalıştırın");
 
     [ObservableProperty]
     public partial IBrush StatusColor { get; private set; } = Gray;
@@ -239,12 +241,13 @@ public sealed partial class DatabasesViewModel : ObservableObject
         try
         {
             var objects = await session.ListObjectsAsync(CancellationToken.None);
+            if (_session != session) return; // another connection was picked meanwhile
             Objects.Clear();
             foreach (var o in objects) Objects.Add(new DbObjectRow(o));
         }
         catch (DbSessionException ex)
         {
-            _host.ShowToast(ex.Message);
+            if (_session == session) _host.ShowToast(ex.Message);
         }
     }
 

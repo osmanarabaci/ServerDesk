@@ -17,7 +17,10 @@ public sealed class VaultService : IDisposable
 
     public string Path { get; }
 
-    public bool Exists => File.Exists(Path);
+    /// <summary>A vault, or only its backup, is on disk; a new one must not be created over either.</summary>
+    public bool Exists => File.Exists(Path) || HasBackup;
+
+    public bool HasBackup => File.Exists(VaultFile.BackupPath(Path));
 
     public bool IsUnlocked => _session is not null;
 
@@ -65,14 +68,35 @@ public sealed class VaultService : IDisposable
     // Keyed by the record itself: an edited credential is a new record and gets parsed again.
     private readonly Dictionary<VaultCredential, string> _keyTypes = [];
 
+    private readonly SemaphoreSlim _saving = new(1, 1);
+
+    /// <summary>
+    /// Saves one at a time, each change on top of the previous one: a host key trusted while a
+    /// credential is being saved must not undo it.
+    /// </summary>
+    private async Task SaveAsync(Func<VaultContents, VaultContents> change)
+    {
+        var session = _session ?? throw new InvalidOperationException("Kasa kilitli.");
+        await _saving.WaitAsync().ConfigureAwait(true);
+        try
+        {
+            await Task.Run(() => session.Save(change(session.Contents))).ConfigureAwait(true);
+        }
+        finally
+        {
+            _saving.Release();
+        }
+    }
+
     /// <summary>Inserts or replaces a credential and saves the vault (fresh nonce, previous file kept as .bak).</summary>
     public async Task SaveCredentialAsync(VaultCredential credential)
     {
         ArgumentNullException.ThrowIfNull(credential);
-        var session = _session ?? throw new InvalidOperationException("Kasa kilitli.");
-        var list = session.Contents.Credentials.Where(c => c.Id != credential.Id).Append(credential)
-            .OrderBy(c => c.Label, StringComparer.CurrentCultureIgnoreCase).ToList();
-        await Task.Run(() => session.Save(session.Contents with { Credentials = list })).ConfigureAwait(true);
+        await SaveAsync(contents => contents with
+        {
+            Credentials = contents.Credentials.Where(c => c.Id != credential.Id).Append(credential)
+                .OrderBy(c => c.Label, StringComparer.CurrentCultureIgnoreCase).ToList(),
+        }).ConfigureAwait(true);
         CredentialsChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -83,18 +107,12 @@ public sealed class VaultService : IDisposable
         Core.Vault.KnownHosts.Verify(KnownHosts, host, port, algorithm, fingerprint);
 
     /// <summary>Stores (or replaces) a trusted host key and saves the vault.</summary>
-    public async Task TrustHostAsync(KnownHost host)
-    {
-        var session = _session ?? throw new InvalidOperationException("Kasa kilitli.");
-        var hosts = Core.Vault.KnownHosts.Trust(session.Contents.KnownHosts, host);
-        await Task.Run(() => session.Save(session.Contents with { KnownHosts = hosts })).ConfigureAwait(true);
-    }
+    public Task TrustHostAsync(KnownHost host) =>
+        SaveAsync(contents => contents with { KnownHosts = Core.Vault.KnownHosts.Trust(contents.KnownHosts, host) });
 
     public async Task DeleteCredentialAsync(Guid id)
     {
-        var session = _session ?? throw new InvalidOperationException("Kasa kilitli.");
-        var list = session.Contents.Credentials.Where(c => c.Id != id).ToList();
-        await Task.Run(() => session.Save(session.Contents with { Credentials = list })).ConfigureAwait(true);
+        await SaveAsync(contents => contents with { Credentials = contents.Credentials.Where(c => c.Id != id).ToList() }).ConfigureAwait(true);
         CredentialsChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -110,7 +128,16 @@ public sealed class VaultService : IDisposable
     /// <exception cref="VaultFormatException">Not a vault, or an unsupported version.</exception>
     public async Task UnlockAsync(string password)
     {
-        var session = await Task.Run(() => VaultFile.Open(Path, password)).ConfigureAwait(true);
+        // Only the backup is left (the vault file was deleted or lost): put it back.
+        var session = await Task.Run(() => File.Exists(Path) ? VaultFile.Open(Path, password) : VaultFile.RestoreBackup(Path, password)).ConfigureAwait(true);
+        SetSession(session);
+    }
+
+    /// <summary>Unlocks the previous save after the vault file was found damaged; the damaged file is kept next to it.</summary>
+    /// <exception cref="VaultPasswordException">Wrong master password (of the backup).</exception>
+    public async Task RestoreBackupAsync(string password)
+    {
+        var session = await Task.Run(() => VaultFile.RestoreBackup(Path, password)).ConfigureAwait(true);
         SetSession(session);
     }
 
@@ -124,5 +151,9 @@ public sealed class VaultService : IDisposable
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    public void Dispose() => _session?.Dispose();
+    public void Dispose()
+    {
+        _session?.Dispose();
+        _saving.Dispose();
+    }
 }

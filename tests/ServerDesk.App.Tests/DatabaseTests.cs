@@ -65,7 +65,7 @@ public sealed class DatabaseTests
         await app.Store.SaveServerAsync(server);
         var asked = new List<HostKeyPromptViewModel>();
         await app.Shell.ConnectAsync(server, server.Endpoints[0]);
-        await WaitAsync(() => app.Shell.Databases.IsConnected, app, asked);
+        await WaitAsync(() => app.Shell.Databases.IsConnected && app.Shell.Databases.Objects.Count > 0, app, asked); // tables are listed after connecting
         // TLS is required and the self-signed certificate was pinned through the usual trust prompt.
         var prompt = Assert.Single(asked);
         Assert.True(prompt.IsCertificate);

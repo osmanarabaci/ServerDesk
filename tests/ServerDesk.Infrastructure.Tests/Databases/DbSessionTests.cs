@@ -248,4 +248,51 @@ public sealed class DbSessionTests
         Assert.Equal("1.5", DbSession.Format(1.5m));
         Assert.Equal("true", DbSession.Format(true));
     }
+
+    [Theory]
+    [MemberData(nameof(Engines))]
+    public async Task Execute_BigResult_StopsAtTheLimitAndTheSessionStaysUsable(DbEngine engine)
+    {
+        await using var session = await Open(await RequireAsync(engine));
+        // Billions of rows: reading them to the end would hit the two-minute command timeout.
+        var sql = engine switch
+        {
+            DbEngine.PostgreSql => "SELECT generate_series(1, 2000000000), repeat('x', 200)",
+            DbEngine.MySql => "SELECT a.HELP_KEYWORD_ID, REPEAT('x', 200) FROM mysql.help_keyword a, mysql.help_keyword b, mysql.help_keyword c",
+            _ => "SELECT a.object_id, REPLICATE('x', 200) FROM sys.all_columns a CROSS JOIN sys.all_columns b CROSS JOIN sys.all_columns c",
+        };
+
+        var result = await session.ExecuteAsync(sql, readOnly: true, 100, Token);
+
+        Assert.Equal(100, result.Rows.Count);
+        Assert.True(result.Truncated);
+        Assert.True(result.Elapsed < TimeSpan.FromSeconds(30), $"took {result.Elapsed}");
+        Assert.Equal("7", (await session.ExecuteAsync("SELECT 7", readOnly: true, 10, Token)).Rows[0][0]);
+    }
+
+    [Theory]
+    [InlineData(DbEngine.MySql, "SELECT CAST('0000-00-00' AS DATE) AS d, 5 AS n")]
+    [InlineData(DbEngine.SqlServer, "SELECT geography::Point(41, 29, 4326) AS d, 5 AS n")]
+    public async Task Execute_ValueTheDriverCannotRead_DoesNotFailTheResult(DbEngine engine, string sql)
+    {
+        await using var session = await Open(await RequireAsync(engine));
+        if (engine == DbEngine.MySql) await session.ExecuteAsync("SET SESSION sql_mode = ''", readOnly: false, 1, Token);
+
+        var result = await session.ExecuteAsync(sql, readOnly: true, 10, Token);
+
+        Assert.Equal("5", result.Rows[0][1]);
+    }
+
+    [Theory]
+    [MemberData(nameof(Engines))]
+    public async Task ListAndExecute_AtTheSameTime_WaitForEachOther(DbEngine engine)
+    {
+        await using var session = await Open(await RequireAsync(engine));
+
+        var list = session.ListObjectsAsync(Token);
+        var query = session.ExecuteAsync("SELECT 1", readOnly: true, 10, Token);
+
+        Assert.NotEmpty(await list);
+        Assert.Equal("1", (await query).Rows[0][0]);
+    }
 }

@@ -12,11 +12,13 @@ public sealed class SqliteDatabase
 {
     private const string MigrationPrefix = "ServerDesk.Migrations.";
 
+    private readonly string _path;
     private readonly string _connectionString;
 
     public SqliteDatabase(string path)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
+        _path = path;
         _connectionString = new SqliteConnectionStringBuilder
         {
             DataSource = path,
@@ -49,6 +51,8 @@ public sealed class SqliteDatabase
                 throw new InvalidOperationException(
                     $"Veritabanı şema sürümü {current}, bu sürüm en fazla {LatestVersion} destekliyor.");
 
+            if (current > 0 && current < LatestVersion) await BackupAsync(connection, current, cancellationToken).ConfigureAwait(false);
+
             foreach (var migration in Migrations().Where(m => m.Version > current).OrderBy(m => m.Version))
             {
                 var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
@@ -61,6 +65,24 @@ public sealed class SqliteDatabase
                     await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
                 }
             }
+        }
+    }
+
+    /// <summary>The copy kept before upgrading a database from schema <paramref name="version"/>.</summary>
+    internal static string BackupPath(string path, int version) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{path}.v{version}.bak");
+
+    /// <summary>A consistent copy (WAL included) before the schema changes, in case an upgrade goes wrong.</summary>
+    private async Task BackupAsync(SqliteConnection connection, int version, CancellationToken cancellationToken)
+    {
+        var backup = BackupPath(_path, version);
+        File.Delete(backup); // VACUUM INTO refuses an existing file (an earlier attempt)
+        var command = connection.CreateCommand();
+        await using (command.ConfigureAwait(false))
+        {
+            command.CommandText = "VACUUM INTO $path;";
+            command.Parameters.AddWithValue("$path", backup);
+            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
     }
 

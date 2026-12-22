@@ -16,6 +16,13 @@ public sealed record AppPaths(string Root)
 
     public string DefaultVault => Path.Combine(Root, "vault.sdvault");
 
+    /// <summary>Creates the data root; on macOS and Linux only this user may enter it.</summary>
+    public void CreateRoot()
+    {
+        if (OperatingSystem.IsWindows()) Directory.CreateDirectory(Root);
+        else Directory.CreateDirectory(Root, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    }
+
     /// <summary>
     /// Picks the data root: the override variable when set, otherwise
     /// <c>{localAppData}/ServerDesk</c>.

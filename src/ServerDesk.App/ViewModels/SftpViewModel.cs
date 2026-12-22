@@ -299,17 +299,19 @@ public sealed partial class SftpViewModel : ObservableObject
             return;
         }
 
-        var session = new SftpSession(login.Target, login.Auth, _host.VerifyHostKeyAsync);
+        SftpSession? created = null;
         try
         {
-            await Task.Run(() => session.ConnectAsync(CancellationToken.None));
+            var opening = created = new SftpSession(login.Target, login.Auth, _host.VerifyHostKeyAsync);
+            await Task.Run(() => opening.ConnectAsync(CancellationToken.None));
         }
         catch (SshSessionException ex)
         {
-            session.Dispose();
+            created?.Dispose();
             if (SelectedTarget == target) (State, StatusText) = (SftpState.Failed, ex.Message);
             return;
         }
+        var session = created;
         if (SelectedTarget != target)
         {
             session.Dispose(); // the user picked another server meanwhile
@@ -375,13 +377,16 @@ public sealed partial class SftpViewModel : ObservableObject
         return crumbs;
     }
 
+    private int _remoteNavigation;
+
     public async Task NavigateRemoteAsync(string path)
     {
         if (_session is not { } session) return;
+        var navigation = ++_remoteNavigation;
         try
         {
             var entries = await session.ListAsync(path, CancellationToken.None);
-            if (_session != session) return;
+            if (_session != session || navigation != _remoteNavigation) return; // a slow folder must not replace the one opened after it
             RemoteEntries.Clear();
             foreach (var entry in entries.Where(e => !e.Name.EndsWith(FileNames.PartialSuffix, StringComparison.Ordinal))
                          .OrderByDescending(e => e.IsDirectory).ThenBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase))

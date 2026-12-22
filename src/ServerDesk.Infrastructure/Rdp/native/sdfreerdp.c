@@ -1137,16 +1137,19 @@ SD_API void sd_set_download_dir(void* handle, const char* dir)
 	snprintf(s->download_dir, sizeof(s->download_dir), "%s", dir ? dir : "");
 }
 
-SD_API void sd_disconnect(void* handle)
+/* Returns 1 when the session has ended; 0 when its thread is still busy, and then the handle must not be freed. */
+SD_API int sd_disconnect(void* handle)
 {
 	sd_context* s = (sd_context*)handle;
 	SetEvent(s->stop_event);
 	if (s->thread)
 	{
-		WaitForSingleObject(s->thread, 5000);
+		if (WaitForSingleObject(s->thread, 15000) != WAIT_OBJECT_0)
+			return 0;
 		CloseHandle(s->thread);
 		s->thread = NULL;
 	}
+	return 1;
 }
 
 SD_API void sd_free(void* handle)

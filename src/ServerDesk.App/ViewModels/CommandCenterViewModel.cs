@@ -330,6 +330,11 @@ public sealed partial class CommandCenterViewModel : ObservableObject
             run.Fail(ex.Message);
             return;
         }
+        catch (OperationCanceledException)
+        {
+            run.Finish(new SshCommandResult(null, null, Cancelled: true)); // stopped while still connecting: nothing ran
+            return;
+        }
 
         run.Finish(result);
         await _commands.AddHistoryAsync(new CommandHistoryEntry(0, server.Id, server.Name, command, CommandSource.CommandCenter,

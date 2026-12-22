@@ -243,9 +243,10 @@ public sealed partial class KubernetesViewModel : ObservableObject
         Disconnect(keepContext: true);
         if (SelectedContext is not { } item) return;
         StatusText = $"{item.Name} bağlanıyor…";
+        KubeCluster? connecting = null;
         try
         {
-            var cluster = KubeCluster.Connect(item.Context);
+            var cluster = connecting = KubeCluster.Connect(item.Context);
             var version = await Task.Run(() => cluster.ServerVersionAsync(CancellationToken.None));
             var namespaces = await Task.Run(() => cluster.NamespacesAsync(CancellationToken.None));
             if (SelectedContext != item)
@@ -253,6 +254,7 @@ public sealed partial class KubernetesViewModel : ObservableObject
                 cluster.Dispose();
                 return;
             }
+            connecting = null;
             _cluster = cluster;
             IsConnected = true;
             StatusText = $"Kubernetes {version} · {item.Context.Cluster}";
@@ -265,6 +267,7 @@ public sealed partial class KubernetesViewModel : ObservableObject
         }
         catch (KubeException ex)
         {
+            connecting?.Dispose();
             if (SelectedContext == item) StatusText = ex.Message;
         }
     }

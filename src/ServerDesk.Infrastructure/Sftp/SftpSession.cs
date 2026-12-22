@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Renci.SshNet;
 using Renci.SshNet.Common;
+using Renci.SshNet.Sftp;
 using ServerDesk.Core.Commands;
 using ServerDesk.Core.Files;
 using ServerDesk.Infrastructure.Ssh;
@@ -288,18 +289,66 @@ public sealed class SftpSession : IDisposable
         }
     }
 
-    /// <summary>Atomic replace where the server supports posix-rename; otherwise delete then rename.</summary>
+    /// <summary>
+    /// Gives the upload the permissions of the file it replaces: a new file gets the server's default
+    /// (often world-readable), which would open up a key file or drop a script's execute bit.
+    /// </summary>
+    private async Task CopyPermissionsAsync(string target, string partial, CancellationToken cancellationToken)
+    {
+        SftpFileAttributes existing;
+        try
+        {
+            existing = await Sftp.GetAttributesAsync(target, cancellationToken).ConfigureAwait(false);
+        }
+        catch (SftpPathNotFoundException)
+        {
+            return;
+        }
+        static short Digit(bool read, bool write, bool execute) => (short)((read ? 4 : 0) + (write ? 2 : 0) + (execute ? 1 : 0));
+        var mode = (short)(Digit(existing.OwnerCanRead, existing.OwnerCanWrite, existing.OwnerCanExecute) * 100
+                           + Digit(existing.GroupCanRead, existing.GroupCanWrite, existing.GroupCanExecute) * 10
+                           + Digit(existing.OthersCanRead, existing.OthersCanWrite, existing.OthersCanExecute));
+        try
+        {
+            await Task.Run(() => Sftp.ChangePermissions(partial, mode), cancellationToken).ConfigureAwait(false);
+        }
+        catch (SshException ex) when (ex is not SshConnectionException)
+        {
+            // Servers without chmod (Windows, object-storage gateways) refuse it; the upload itself is fine.
+        }
+    }
+
+    /// <summary>
+    /// Atomic replace where the server supports posix-rename; otherwise the old file steps aside until
+    /// the new one is in place, so a failure never loses both.
+    /// </summary>
     private async Task ReplaceAsync(string partial, string target, CancellationToken cancellationToken)
     {
+        await CopyPermissionsAsync(target, partial, cancellationToken).ConfigureAwait(false);
         try
         {
             await Task.Run(() => Sftp.RenameFile(partial, target, isPosix: true), cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is SshException or NotSupportedException)
+        catch (Exception ex) when (ex is NotSupportedException || (ex is SshException and not SshConnectionException))
         {
-            if (await Sftp.ExistsAsync(target, cancellationToken).ConfigureAwait(false))
-                await Sftp.DeleteFileAsync(target, cancellationToken).ConfigureAwait(false);
-            await Sftp.RenameFileAsync(partial, target, cancellationToken).ConfigureAwait(false);
+            if (!await Sftp.ExistsAsync(target, cancellationToken).ConfigureAwait(false))
+            {
+                await Sftp.RenameFileAsync(partial, target, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+            // From here on a cancel must not stop half way.
+            var aside = $"{target}.{Guid.NewGuid():N}{FileNames.PartialSuffix}";
+            await Sftp.RenameFileAsync(target, aside, CancellationToken.None).ConfigureAwait(false);
+            try
+            {
+                await Sftp.RenameFileAsync(partial, target, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch
+            {
+                await Sftp.RenameFileAsync(aside, target, CancellationToken.None).ConfigureAwait(false);
+                throw;
+            }
+            await TryDeleteAsync(aside).ConfigureAwait(false);
         }
     }
 
@@ -346,10 +395,10 @@ public sealed class SftpSession : IDisposable
         SftpOperationException => ex,
         SftpPermissionDeniedException => new SftpOperationException($"{what}: izin yok.", ex),
         SftpPathNotFoundException => new SftpOperationException($"{what}: bulunamadı.", ex),
-        SshConnectionException => new SftpOperationException($"{what}: bağlantı koptu.", ex),
+        SshConnectionException or ObjectDisposedException => new SftpOperationException($"{what}: bağlantı koptu.", ex),
         UnauthorizedAccessException => new SftpOperationException($"{what}: bu bilgisayarda yazma izni yok.", ex),
         SshException or IOException => new SftpOperationException($"{what}: {ex.Message}", ex),
-        _ => ex,
+        _ => new SftpOperationException($"{what}: {ex.Message}", ex),
     };
 
     /// <summary>

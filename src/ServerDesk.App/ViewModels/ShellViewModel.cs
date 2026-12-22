@@ -388,11 +388,9 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
             Containers.Docker.Disconnect();
             Containers.Kubernetes.Disconnect();
             _health.Stop();
-            if (Prompt is IPrompt pending)
-            {
-                pending.Cancel();
-                Prompt = null;
-            }
+            foreach (var pending in _prompts.ToList()) pending.Cancel();
+            _prompts.Clear();
+            Prompt = null;
             _ = _clipboard.ClearIfOwnedAsync();
             Lock.Reset();
             Lock.Notice = AutoLock?.LastReason ?? "";
@@ -416,7 +414,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
         UpdateVaultText();
     }
 
-    private void UpdateVaultText() => VaultText = $"{_vault.CredentialCount} kimlik · ⌘L ile kilitle";
+    private void UpdateVaultText() => VaultText = Views.KeyHint.Localize($"{_vault.CredentialCount} kimlik · ⌘L ile kilitle");
 
     [RelayCommand]
     private void ToggleSidebar() => IsSidebarOpen = !IsSidebarOpen;
@@ -550,14 +548,16 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
 
     /// <summary>⌘, : the settings sheet; changes apply and are stored at once.</summary>
     [RelayCommand]
-    private Task<bool> OpenSettingsAsync() => PromptAsync(new SettingsViewModel(this));
+    private Task<bool> OpenSettingsAsync() =>
+        _prompts.OfType<SettingsViewModel>().FirstOrDefault() is { } open ? open.Result : PromptAsync(new SettingsViewModel(this));
 
     /// <summary>"Şimdi denetle": checks the feed and says what it found.</summary>
     public async Task CheckForUpdatesNowAsync()
     {
         if (_updates is not { IsEnabled: true }) return;
         await CheckForUpdateAsync();
-        if (_update is null) ShowToast($"ServerDesk güncel ({AppVersion})");
+        if (_update is not null) return;
+        ShowToast(_updates.LastCheckError is { } error ? $"Güncelleme denetlenemedi: {error}" : $"ServerDesk güncel ({AppVersion})");
     }
 
     // --- Import / export -------------------------------------------------------------------------
@@ -573,7 +573,16 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
     private async Task ImportSshConfigAsync()
     {
         var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".ssh", "config");
-        (string Name, string Text)? file = File.Exists(path) ? (path, await File.ReadAllTextAsync(path)) : await OpenTextFile("SSH yapılandırma dosyasını seçin");
+        (string Name, string Text)? file;
+        try
+        {
+            file = File.Exists(path) ? (path, await File.ReadAllTextAsync(path)) : await OpenTextFile("SSH yapılandırma dosyasını seçin");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ShowToast($"SSH yapılandırması okunamadı: {ex.Message}");
+            return;
+        }
         if (file is not { } f) return;
         await PreviewImportAsync("SSH config'ten içe aktar", f.Name, SshConfigParser.Parse(f.Text), sourceGroups: false);
     }
@@ -633,7 +642,8 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
     // --- Keyboard ------------------------------------------------------------------------------
 
     /// <summary>⌘/: the shortcut list.</summary>
-    public Task ShowShortcutsAsync() => PromptAsync(new ShortcutsViewModel(OperatingSystem.IsMacOS()));
+    public Task ShowShortcutsAsync() =>
+        _prompts.OfType<ShortcutsViewModel>().Any() ? Task.CompletedTask : PromptAsync(new ShortcutsViewModel(OperatingSystem.IsMacOS()));
 
     /// <summary>⌘W: closes the active terminal tab after a confirmation (the user's choice: always ask).</summary>
     public async Task CloseActiveTabAsync()
@@ -794,11 +804,8 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
         if (needPassword || string.IsNullOrEmpty(user))
         {
             var address = endpoint.Port is 22 or 3389 ? server.Host : $"{server.Host}:{endpoint.Port}";
-            var prompt = new CredentialPromptViewModel(address, user, needPassword);
             Editor = null;
-            Prompt = prompt;
-            var answer = await prompt.Result;
-            Prompt = null;
+            var answer = await PromptAsync(new CredentialPromptViewModel(address, user, needPassword));
             if (answer is not { } login) return null;
             user = login.User;
             if (needPassword) password = login.Password;
@@ -837,18 +844,34 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
     public Task<bool> ConfirmCriticalAsync(string serverName, string command, Core.Commands.CriticalMatch match, bool isInteractive) =>
         PromptAsync(new CriticalConfirmViewModel(serverName, command, match, isInteractive));
 
+    /// <summary>Open questions; the last one is on screen and the others come back when it is answered.</summary>
+    private readonly List<IPrompt> _prompts = [];
+
+    /// <summary>
+    /// Shows a question and waits for its answer. Several connections may ask at once (restoring a
+    /// workspace), and every one of them must get its answer. A trust question on screen is not
+    /// covered by a new one, so a click meant for one server never answers for another.
+    /// </summary>
     public async Task<T> PromptAsync<T>(IPrompt<T> prompt)
     {
         ArgumentNullException.ThrowIfNull(prompt);
-        Prompt = prompt;
+        if (_prompts is [.., HostKeyPromptViewModel]) _prompts.Insert(_prompts.Count - 1, prompt);
+        else _prompts.Add(prompt);
+        Prompt = _prompts[^1];
         try
         {
             return await prompt.Result;
         }
         finally
         {
-            if (Prompt == prompt) Prompt = null;
+            ClosePrompt(prompt);
         }
+    }
+
+    private void ClosePrompt(IPrompt prompt)
+    {
+        _prompts.Remove(prompt);
+        Prompt = _prompts.Count > 0 ? _prompts[^1] : null;
     }
 
     /// <summary>Command Center sheets: run, favorite/template editor.</summary>
@@ -1176,13 +1199,22 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
         {
             await _updates.DownloadAsync(update, percent => Dispatcher.UIThread.Post(() => UpdateOffer = $"Güncelleme indiriliyor… %{percent}"));
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException)
+        catch (Exception ex)
         {
-            UpdateOffer = null;
+            // Any failure, a checksum mismatch included: this version keeps running and the offer stays.
+            UpdateOffer = $"ServerDesk {update.TargetFullRelease.Version} hazır";
             ShowToast($"Güncelleme indirilemedi: {ex.Message}");
             return;
         }
-        _updates.ApplyAndRestart(update);
+        try
+        {
+            _updates.ApplyAndRestart(update);
+        }
+        catch (Exception ex)
+        {
+            UpdateOffer = $"ServerDesk {update.TargetFullRelease.Version} hazır";
+            ShowToast($"Güncelleme kurulamadı: {ex.Message}");
+        }
     }
 
     /// <summary>
@@ -1264,14 +1296,17 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
     private Task<bool> VerifyTrustAsync(string host, int port, string algorithm, string fingerprint, bool isCertificate, string? subject) =>
         Dispatcher.UIThread.InvokeAsync(async () =>
         {
+            // While locked the known hosts are not readable, so every server would look new.
+            if (!_vault.IsUnlocked) return false;
             var verdict = _vault.VerifyHostKey(host, port, algorithm, fingerprint);
             if (verdict.Status == Core.Vault.HostKeyStatus.Trusted) return true;
 
-            var prompt = new HostKeyPromptViewModel(host, port, algorithm, fingerprint, verdict, isCertificate, subject);
-            Prompt = prompt;
-            var trusted = await prompt.Result;
-            Prompt = null;
-            if (!trusted) return false;
+            // Another tab is already asking about this very key: one answer serves both.
+            if (_prompts.OfType<HostKeyPromptViewModel>().FirstOrDefault(p => p.Host == host && p.Port == port && p.Algorithm == algorithm
+                                                                              && p.Fingerprint == fingerprint) is { } asked)
+                return await asked.Result;
+
+            if (!await PromptAsync(new HostKeyPromptViewModel(host, port, algorithm, fingerprint, verdict, isCertificate, subject))) return false;
             try
             {
                 await _vault.TrustHostAsync(new Core.Vault.KnownHost(host, port, algorithm, fingerprint, DateTimeOffset.Now));
@@ -1280,6 +1315,11 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
             catch (InvalidOperationException)
             {
                 ShowToast("Kasa kilitli; host key kaydedilemedi.");
+                return false;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                ShowToast($"Host key kasaya kaydedilemedi: {ex.Message}");
                 return false;
             }
         });
@@ -1309,18 +1349,11 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
     {
         WorkspaceSheet = null;
         // Prompts must be answered (Esc rejects them) so a pending connection never hangs.
-        switch (Prompt)
+        if (Prompt is IPrompt pending)
         {
-            case HostKeyPromptViewModel hostKey:
-                hostKey.RejectCommand.Execute(null);
-                return;
-            case CredentialPromptViewModel login:
-                login.CancelCommand.Execute(null);
-                return;
-            case IPrompt pending:
-                pending.Cancel();
-                Prompt = null;
-                return;
+            pending.Cancel();
+            ClosePrompt(pending);
+            return;
         }
         CloseCommandSheet();
         Editor = null;

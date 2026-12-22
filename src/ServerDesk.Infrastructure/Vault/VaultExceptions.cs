@@ -13,6 +13,9 @@ public sealed class VaultFormatException : Exception
     {
     }
 
+    /// <summary>The content is not a vault at all (overwritten or emptied), as opposed to one this version cannot read.</summary>
+    public bool IsUnrecognized { get; init; }
+
     public VaultFormatException()
     {
     }

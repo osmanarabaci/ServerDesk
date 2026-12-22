@@ -232,4 +232,25 @@ public sealed class SqliteInventoryRepositoryTests : IAsyncLifetime
         var search = new InventorySearch(loaded);
         Assert.NotEmpty(search.Filter(new InventoryFilter("prd db")));
     }
+
+    [Fact]
+    public async Task Migrate_OlderDatabase_KeepsACopyFirst()
+    {
+        var path = _temp.File("old.db");
+        var old = new SqliteDatabase(path);
+        await old.MigrateAsync(Token);
+        Assert.False(File.Exists(SqliteDatabase.BackupPath(path, SqliteDatabase.LatestVersion - 1))); // a new database has nothing to keep
+        await using (var connection = await old.OpenAsync(Token))
+        {
+            await connection.ExecuteAsync($"DROP TABLE settings; PRAGMA user_version = {SqliteDatabase.LatestVersion - 1};");
+            await connection.ExecuteAsync("CREATE TABLE marker (x INTEGER); INSERT INTO marker VALUES (42);");
+        }
+
+        await old.MigrateAsync(Token);
+
+        var copy = new SqliteDatabase(SqliteDatabase.BackupPath(path, SqliteDatabase.LatestVersion - 1));
+        await using var kept = await copy.OpenAsync(Token);
+        Assert.Equal(SqliteDatabase.LatestVersion - 1, await SqliteDatabase.UserVersionAsync(kept, Token));
+        Assert.Equal(42, await kept.ExecuteScalarAsync<long>("SELECT x FROM marker;"));
+    }
 }
