@@ -1,11 +1,11 @@
-# Build and test on macOS and Windows for every push to main and every pull request.
+# Build and test on macOS and Windows for every push to main or develop and every pull request.
 # Integration tests (databases, SSH, Docker, Kubernetes) skip here: they need the local test
 # environments under tests/docker. Actions are pinned to commit SHAs (tag in the comment).
 name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
   pull_request:
   workflow_dispatch:
 
