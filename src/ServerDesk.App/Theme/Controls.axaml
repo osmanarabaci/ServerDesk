@@ -39,6 +39,14 @@
     <Setter Property="Foreground" Value="{DynamicResource Label3Brush}" />
   </Style>
 
+  <!-- Hairline borders are 0.6, not 0.5: thickness is rounded to device pixels, and 0.5 becomes 0 at 100% scale
+       (most Windows screens). 0.6 is one device pixel at 100%, 125%, 150% and 200%. -->
+
+  <!-- Icon-only buttons have no readable content: screen readers get the tooltip instead of the glyph name. -->
+  <Style Selector="Button.icon, Button.star">
+    <Setter Property="AutomationProperties.Name" Value="{Binding $self.(ToolTip.Tip)}" />
+  </Style>
+
   <!-- Buttons -->
   <Style Selector="Button">
     <Setter Property="CornerRadius" Value="6" />
@@ -54,7 +62,7 @@
     <Setter Property="Padding" Value="10,0" />
     <Setter Property="Background" Value="{DynamicResource CtlBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource CtlBorderBrush}" />
-    <Setter Property="BorderThickness" Value="0.5" />
+    <Setter Property="BorderThickness" Value="0.6" />
     <Setter Property="Foreground" Value="{DynamicResource LabelBrush}" />
   </Style>
   <!-- design: box-shadow 0 0 0 .5px ctlB, 0 1px 1px rgba(0,0,0,.05) -->
@@ -77,6 +85,11 @@
     <Setter Property="FontWeight" Value="Medium" />
     <Setter Property="FontSize" Value="12.5" />
   </Style>
+  <!-- On the presenter: Fluent's own accent style sets it there and would win (and paint destructive buttons blue). -->
+  <Style Selector="Button.accent:not(:disabled) /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+    <Setter Property="Foreground" Value="White" />
+  </Style>
   <Style Selector="Button.accent:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
     <Setter Property="Foreground" Value="White" />
@@ -87,7 +100,7 @@
   <Style Selector="Button.accent.destructive">
     <Setter Property="Background" Value="{StaticResource DangerBrush}" />
   </Style>
-  <Style Selector="Button.accent.destructive:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector="Button.accent.destructive:not(:disabled) /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{StaticResource DangerBrush}" />
   </Style>
 
@@ -123,7 +136,7 @@
     <Setter Property="Background" Value="{DynamicResource CardBrush}" />
     <Setter Property="CornerRadius" Value="10" />
     <Setter Property="BorderBrush" Value="{DynamicResource SepBrush}" />
-    <Setter Property="BorderThickness" Value="0.5" />
+    <Setter Property="BorderThickness" Value="0.6" />
     <!-- design: box-shadow 0 0 0 .5px sep, 0 1px 2px rgba(0,0,0,.04) -->
     <Setter Property="BoxShadow" Value="0 0 0 0.5 #1F000000, 0 1 2 0 #0F000000" />
   </Style>
@@ -161,7 +174,7 @@
     <Setter Property="VerticalContentAlignment" Value="Center" />
     <Setter Property="Background" Value="{DynamicResource FieldBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource CtlBorderBrush}" />
-    <Setter Property="BorderThickness" Value="0.5" />
+    <Setter Property="BorderThickness" Value="0.6" />
   </Style>
   <Style Selector="TextBox.field.multiline">
     <Setter Property="Height" Value="NaN" />
@@ -179,7 +192,7 @@
     <Setter Property="CornerRadius" Value="5" />
     <Setter Property="Background" Value="{DynamicResource CtlBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource CtlBorderBrush}" />
-    <Setter Property="BorderThickness" Value="0.5" />
+    <Setter Property="BorderThickness" Value="0.6" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
   </Style>
 
@@ -284,7 +297,7 @@
   <!-- Card list rows: hairline on top, 16px side padding -->
   <Style Selector="Border.cardrow">
     <Setter Property="BorderBrush" Value="{DynamicResource SepBrush}" />
-    <Setter Property="BorderThickness" Value="0,0.5,0,0" />
+    <Setter Property="BorderThickness" Value="0,0.6,0,0" />
     <Setter Property="Padding" Value="16,8" />
   </Style>
 
@@ -313,7 +326,7 @@
     <Setter Property="CornerRadius" Value="0,0,12,12" />
     <Setter Property="Padding" Value="22,20,22,18" />
     <Setter Property="BorderBrush" Value="{DynamicResource SepBrush}" />
-    <Setter Property="BorderThickness" Value="0.5,0,0.5,0.5" />
+    <Setter Property="BorderThickness" Value="0.6,0,0.6,0.6" />
     <Setter Property="BoxShadow" Value="0 18 50 0 #4D000000" />
     <Setter Property="VerticalAlignment" Value="Top" />
     <Setter Property="HorizontalAlignment" Value="Center" />

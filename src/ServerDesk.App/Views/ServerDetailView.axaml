@@ -73,7 +73,7 @@
             <ItemsControl ItemsSource="{Binding Connections}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:EndpointRow">
-                  <Border BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0.5,0,0" Padding="16,9">
+                  <Border BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0.6,0,0" Padding="16,9">
                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
                       <Border Width="28" Height="28" CornerRadius="7" Background="{DynamicResource AccentSoftBrush}">
                         <TextBlock Classes="icon" Text="{Binding Icon}" Foreground="{DynamicResource AccentBrush}" />
@@ -140,16 +140,6 @@
           </StackPanel>
         </Border>
 
-        <!-- Services -->
-        <Border Grid.Row="1" Classes="card" VerticalAlignment="Top">
-          <StackPanel>
-            <TextBlock Text="Servisler" FontWeight="SemiBold" Margin="16,12,16,8" />
-            <Border BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0.5,0,0" Padding="16,12">
-              <TextBlock Text="Servis kontrolleri sonraki bir sürümde gelecek; şimdilik CPU, RAM, disk ve erişilebilirlik izleniyor." FontSize="12" Classes="secondary" TextWrapping="Wrap" />
-            </Border>
-          </StackPanel>
-        </Border>
-
         <!-- Record -->
         <Border Grid.Row="1" Grid.Column="1" Classes="card" Padding="16,8,16,10" VerticalAlignment="Top">
           <StackPanel>
@@ -157,7 +147,7 @@
             <ItemsControl ItemsSource="{Binding Record}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:InfoPair">
-                  <Border BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0.5,0,0" Padding="0,6">
+                  <Border BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0.6,0,0" Padding="0,6">
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
                       <TextBlock Text="{Binding Key}" FontSize="12" Classes="secondary" />
                       <TextBlock Grid.Column="1" Text="{Binding Value}" FontSize="12" TextAlignment="Right" TextWrapping="Wrap" />

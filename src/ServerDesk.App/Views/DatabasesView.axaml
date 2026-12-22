@@ -1,11 +1,12 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:ServerDesk.App.Views"
              xmlns:vm="using:ServerDesk.App.ViewModels"
              x:Class="ServerDesk.App.Views.DatabasesView"
              x:DataType="vm:DatabasesViewModel">
   <Grid ColumnDefinitions="230,*">
     <!-- Connections and tables -->
-    <Border BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0.5,0">
+    <Border BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0.6,0">
       <ScrollViewer Padding="8,12">
         <StackPanel>
           <TextBlock Classes="section" Text="Bağlantılar" Margin="8,0,8,4" />
@@ -53,7 +54,7 @@
     </Border>
 
     <DockPanel Grid.Column="1">
-      <Border DockPanel.Dock="Top" Padding="14,8" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.5">
+      <Border DockPanel.Dock="Top" Padding="14,8" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.6">
         <!-- Name and connection text shrink (with an ellipsis) before they reach the buttons. -->
         <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="10">
           <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="10">
@@ -62,7 +63,7 @@
             <Button Classes="ghost" Height="24" Padding="8,0" Command="{Binding ToggleReadOnlyCommand}"
                     ToolTip.Tip="Salt-okunur oturumda değişiklikler engellenir ya da geri alınır">
               <StackPanel Orientation="Horizontal" Spacing="6">
-                <ToggleSwitch IsChecked="{Binding IsReadOnly}" OnContent="" OffContent="" MinWidth="0" IsHitTestVisible="False" />
+                <ToggleSwitch IsChecked="{Binding IsReadOnly}" OnContent="" OffContent="" MinWidth="0" Margin="0,-6" IsHitTestVisible="False" AutomationProperties.Name="Salt-okunur" />
                 <TextBlock Text="{Binding ReadOnlyText}" FontSize="12" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
@@ -71,7 +72,7 @@
               <StackPanel Orientation="Horizontal" Spacing="4">
                 <TextBlock Classes="icon filled" Text="play_arrow" FontSize="16" Foreground="White" />
                 <TextBlock Text="Çalıştır" VerticalAlignment="Center" />
-                <TextBlock Text="⌘↵" Opacity="0.75" VerticalAlignment="Center" />
+                <TextBlock Text="{v:KeyHint '⌘↵'}" Opacity="0.75" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
           </StackPanel>
@@ -84,7 +85,7 @@
           <TextBlock Grid.Column="2" Text="{Binding ConnectionText}" FontSize="11.5" Classes="secondary" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                      ToolTip.Tip="{Binding ConnectionText}" />
           <Button Grid.Column="3" Classes="ghost" Height="22" Padding="8,0" FontSize="12" Content="Yeniden bağlan" Command="{Binding ReconnectCommand}"
-                  IsVisible="{Binding !IsConnected}" />
+                  IsVisible="{Binding CanReconnect}" />
         </Grid>
       </Border>
       <Border DockPanel.Dock="Top" Padding="16,6" Background="#1FFF3B30" IsVisible="{Binding IsProduction}">
@@ -96,13 +97,13 @@
       </Border>
       <TextBox x:Name="QueryBox" DockPanel.Dock="Top" Height="170" Text="{Binding Query}" AcceptsReturn="True" Classes="mono"
                FontFamily="{StaticResource MonoFont}" FontSize="12.5" Padding="16,12" CornerRadius="0"
-               BorderThickness="0,0,0,0.5" BorderBrush="{DynamicResource SepBrush}" Background="{DynamicResource WinBrush}">
+               BorderThickness="0,0,0,0.6" BorderBrush="{DynamicResource SepBrush}" Background="{DynamicResource WinBrush}">
         <TextBox.KeyBindings>
           <KeyBinding Gesture="Meta+Enter" Command="{Binding RunCommand}" />
           <KeyBinding Gesture="Ctrl+Enter" Command="{Binding RunCommand}" />
         </TextBox.KeyBindings>
       </TextBox>
-      <Border DockPanel.Dock="Top" Padding="16,6" Background="{DynamicResource ToolbarBrush}" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.5">
+      <Border DockPanel.Dock="Top" Padding="16,6" Background="{DynamicResource ToolbarBrush}" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.6">
         <DockPanel>
           <Ellipse Width="6" Height="6" Margin="0,0,8,0" Fill="{Binding StatusColor}" VerticalAlignment="Center" />
           <TextBlock Text="{Binding StatusText}" FontSize="11.5" Foreground="{Binding StatusColor}" TextTrimming="CharacterEllipsis"

@@ -21,9 +21,9 @@
                   Content="Aynı adlı sunucuları güncelle" ToolTip.Tip="Kapalıyken envanterde aynı adla bulunan sunucular atlanır" />
       </Grid>
 
-      <Border BorderBrush="{DynamicResource SepBrush}" BorderThickness="0.5" CornerRadius="8" IsVisible="{Binding HasRows}">
+      <Border BorderBrush="{DynamicResource SepBrush}" BorderThickness="0.6" CornerRadius="8" IsVisible="{Binding HasRows}">
         <DockPanel>
-          <Border DockPanel.Dock="Top" Padding="10,6" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.5">
+          <Border DockPanel.Dock="Top" Padding="10,6" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.6">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <Button Classes="ghost" Height="22" Padding="6,0" FontSize="12" Content="Tümünü seç" Command="{Binding SelectAllCommand}">
                 <Button.CommandParameter><x:Boolean>True</x:Boolean></Button.CommandParameter>
@@ -37,7 +37,7 @@
             <ItemsControl ItemsSource="{Binding Rows}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:ImportRow">
-                  <Border Padding="10,5" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.5">
+                  <Border Padding="10,5" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.6">
                     <Grid ColumnDefinitions="26,*,150,130" ColumnSpacing="8">
                       <CheckBox IsChecked="{Binding IsSelected}" VerticalAlignment="Center" />
                       <StackPanel Grid.Column="1" VerticalAlignment="Center">

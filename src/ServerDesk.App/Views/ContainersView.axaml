@@ -5,7 +5,7 @@
              x:DataType="vm:ContainersViewModel">
   <DockPanel>
     <!-- Toolbar -->
-    <Border DockPanel.Dock="Top" Padding="16,10" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.5">
+    <Border DockPanel.Dock="Top" Padding="16,10" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.6">
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsKubernetes}">
           <TextBlock Text="{Binding Kubernetes.StatusText}" FontSize="11.5" Classes="secondary" VerticalAlignment="Center" MaxWidth="230"
@@ -56,7 +56,7 @@
           <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsDocker}">
             <TextBlock Text="Docker host" FontSize="12" Classes="secondary" VerticalAlignment="Center" />
             <ComboBox Classes="field" Width="240" ItemsSource="{Binding Docker.Targets}" SelectedItem="{Binding Docker.SelectedTarget}"
-                      PlaceholderText="SSH bağlantısı olan bir sunucu seçin">
+                      PlaceholderText="SSH’li bir sunucu seçin">
               <ComboBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:CommandTarget">
                   <StackPanel Orientation="Horizontal" Spacing="7">
@@ -88,9 +88,9 @@
           </StackPanel>
         </Border>
 
-        <Border DockPanel.Dock="Bottom" Height="300" IsVisible="{Binding HasSelection}" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0.5,0,0">
+        <Border DockPanel.Dock="Bottom" Height="300" IsVisible="{Binding HasSelection}" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0.6,0,0">
           <DockPanel>
-            <Border DockPanel.Dock="Top" Padding="16,8" Background="{DynamicResource ToolbarBrush}" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.5">
+            <Border DockPanel.Dock="Top" Padding="16,8" Background="{DynamicResource ToolbarBrush}" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.6">
               <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" IsEnabled="{Binding !IsBusy}">
                   <Button Classes="ctl" Height="24" Padding="10,0" FontSize="12" Content="Ölçekle…" Command="{Binding ScaleCommand}" IsVisible="{Binding HasDeployment}" />
@@ -139,7 +139,7 @@
           </DockPanel>
         </Border>
 
-        <Border DockPanel.Dock="Top" Padding="24,6" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.5">
+        <Border DockPanel.Dock="Top" Padding="24,6" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.6">
           <Grid ColumnDefinitions="2*,150,70,90,80,*" ColumnSpacing="10">
             <Grid.Styles>
               <Style Selector="TextBlock"><Setter Property="FontSize" Value="11" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Foreground" Value="{DynamicResource Label2Brush}" /></Style>
@@ -186,9 +186,9 @@
         </Border>
 
         <!-- Selected container -->
-        <Border DockPanel.Dock="Bottom" Height="300" IsVisible="{Binding HasSelection}" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0.5,0,0">
+        <Border DockPanel.Dock="Bottom" Height="300" IsVisible="{Binding HasSelection}" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0.6,0,0">
           <DockPanel>
-            <Border DockPanel.Dock="Top" Padding="16,8" Background="{DynamicResource ToolbarBrush}" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.5">
+            <Border DockPanel.Dock="Top" Padding="16,8" Background="{DynamicResource ToolbarBrush}" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.6">
               <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" IsEnabled="{Binding !IsBusy}">
                   <Button Classes="ctl" Height="24" Padding="10,0" FontSize="12" Content="Başlat" Command="{Binding StartCommand}" IsVisible="{Binding CanStart}" />
@@ -236,7 +236,7 @@
           </DockPanel>
         </Border>
 
-        <Border DockPanel.Dock="Top" Padding="24,6" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.5">
+        <Border DockPanel.Dock="Top" Padding="24,6" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.6">
           <Grid ColumnDefinitions="1.6*,170,1.6*,1.4*,110,110" ColumnSpacing="10">
             <Grid.Styles>
               <Style Selector="TextBlock"><Setter Property="FontSize" Value="11" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Foreground" Value="{DynamicResource Label2Brush}" /></Style>

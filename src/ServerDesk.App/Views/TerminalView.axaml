@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:ServerDesk.App.Views"
              xmlns:vm="using:ServerDesk.App.ViewModels"
              x:Class="ServerDesk.App.Views.TerminalView"
              x:DataType="vm:TerminalViewModel">
@@ -38,10 +39,10 @@
     <!-- Sessions: tab bar + panes -->
     <DockPanel IsVisible="{Binding HasSessions}">
       <Border DockPanel.Dock="Top" Height="34" Padding="6,0" Background="{DynamicResource ToolbarBrush}"
-              BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.5">
+              BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.6">
         <DockPanel>
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-            <ToggleButton Classes="split" IsChecked="{Binding IsSplit}" ToolTip.Tip="Bölünmüş görünüm (⌘D)">
+            <ToggleButton Classes="split" IsChecked="{Binding IsSplit}" ToolTip.Tip="{v:KeyHint 'Bölünmüş görünüm (⌘D)'}">
               <StackPanel Orientation="Horizontal" Spacing="5">
                 <TextBlock Classes="icon" Text="splitscreen_right" FontSize="16" Foreground="{Binding $parent[ToggleButton].Foreground}" />
                 <TextBlock Text="Böl" VerticalAlignment="Center" />
@@ -81,7 +82,7 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <Button Classes="ghost" Width="28" Height="28" Command="{Binding NewConnectionCommand}" ToolTip.Tip="Yeni bağlantı (⌘K) · aynı sunucuya yeni sekme: ⌘T">
+            <Button Classes="ghost" Width="28" Height="28" Command="{Binding NewConnectionCommand}" ToolTip.Tip="{v:KeyHint 'Yeni bağlantı (⌘K) · aynı sunucuya yeni sekme: ⌘T'}">
               <TextBlock Classes="icon" Text="add" FontSize="18" />
             </Button>
           </StackPanel>

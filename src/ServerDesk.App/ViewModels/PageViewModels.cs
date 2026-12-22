@@ -53,6 +53,8 @@ public sealed partial class DashboardViewModel : ObservableObject
         OnPropertyChanged(nameof(Metrics));
         OnPropertyChanged(nameof(Attention));
         OnPropertyChanged(nameof(HasAttention));
+        OnPropertyChanged(nameof(NoAttentionIcon));
+        OnPropertyChanged(nameof(NoAttentionText));
         OnPropertyChanged(nameof(ScanText));
         OnPropertyChanged(nameof(IsScanning));
         OnPropertyChanged(nameof(Recent));
@@ -129,6 +131,17 @@ public sealed partial class DashboardViewModel : ObservableObject
             .ToList();
 
     public bool HasAttention => Attention.Count > 0;
+
+    /// <summary>"All fine" may only be said about servers that were checked.</summary>
+    private bool HasSamples => _store.Snapshot.Servers.Any(s => _health.Latest(s.Id) is not null);
+
+    public string NoAttentionIcon => HasSamples ? "check_circle" : "history";
+
+    public string NoAttentionText => _store.Snapshot.Servers.Count == 0
+        ? "Sunucu ekleyince sağlık durumu burada izlenir."
+        : HasSamples
+            ? "Eşik aşan ya da erişilemeyen sunucu yok. CPU %85, RAM %90, disk %90 üstü burada listelenir."
+            : "Sunucular henüz kontrol edilmedi. Yenile düğmesi taramayı şimdi başlatır.";
 
     public bool IsScanning => _health.IsScanning;
 

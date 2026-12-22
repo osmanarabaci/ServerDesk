@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="using:ServerDesk.App.Views"
         xmlns:vm="using:ServerDesk.App.ViewModels"
         xmlns:views="using:ServerDesk.App.Views"
         x:Class="ServerDesk.App.Views.MainWindow"
@@ -14,22 +15,22 @@
     <!-- Sidebar (232px, collapses to 0) -->
     <Border Grid.Column="0" Width="{Binding SidebarWidth}" ClipToBounds="True"
             Background="{DynamicResource SidebarBrush}"
-            BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0.5,0">
+            BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0.6,0">
       <DockPanel Width="232" HorizontalAlignment="Left">
         <Border DockPanel.Dock="Top" Height="52" Background="Transparent" PointerPressed="OnDragAreaPressed">
           <Grid ColumnDefinitions="*,Auto" Margin="18,0,10,0">
             <Button Grid.Column="1" Classes="ghost icon" Command="{Binding ToggleSidebarCommand}"
-                    ToolTip.Tip="Kenar çubuğunu gizle (⌃⌘S)">
+                    ToolTip.Tip="{v:KeyHint 'Kenar çubuğunu gizle (⌃⌘S)'}">
               <TextBlock Classes="icon" Text="left_panel_close" />
             </Button>
           </Grid>
         </Border>
 
         <!-- Vault status -->
-        <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0.5,0,0" Padding="6,4,14,4">
+        <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0.6,0,0" Padding="6,4,14,4">
           <Grid ColumnDefinitions="*,Auto">
             <Button Classes="ghost" Padding="8,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                    Command="{Binding OpenCredentialsCommand}" ToolTip.Tip="Kimlik profilleri (⌘⇧K)">
+                    Command="{Binding OpenCredentialsCommand}" ToolTip.Tip="{v:KeyHint 'Kimlik profilleri (⌘⇧K)'}">
               <Grid ColumnDefinitions="Auto,*">
             <TextBlock Classes="icon" Text="lock_open" Foreground="{StaticResource OnlineBrush}" Margin="0,0,8,0" />
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
@@ -39,7 +40,7 @@
               </Grid>
             </Button>
             <Button Grid.Column="1" Classes="ctl" Height="24" Padding="9,0" Content="Kilitle"
-                    Command="{Binding LockNowCommand}" ToolTip.Tip="Kasayı kilitle (⌘L)" />
+                    Command="{Binding LockNowCommand}" ToolTip.Tip="{v:KeyHint 'Kasayı kilitle (⌘L)'}" />
           </Grid>
         </Border>
 
@@ -156,11 +157,11 @@
 
     <!-- Main column -->
     <Grid Grid.Column="1" RowDefinitions="52,*">
-      <Border Grid.Row="0" Background="{DynamicResource ToolbarBrush}" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.5"
+      <Border Grid.Row="0" Background="{DynamicResource ToolbarBrush}" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.6"
               Padding="{Binding ToolbarPadding}" PointerPressed="OnDragAreaPressed">
         <DockPanel Margin="{Binding ToolbarLeadingInset}">
           <Button DockPanel.Dock="Left" Classes="ghost icon" Margin="0,0,8,0" IsVisible="{Binding !IsSidebarOpen}"
-                  Command="{Binding ToggleSidebarCommand}" ToolTip.Tip="Kenar çubuğunu göster (⌃⌘S)">
+                  Command="{Binding ToggleSidebarCommand}" ToolTip.Tip="{v:KeyHint 'Kenar çubuğunu göster (⌃⌘S)'}">
             <TextBlock Classes="icon" Text="left_panel_open" />
           </Button>
           <Button DockPanel.Dock="Left" Classes="ghost icon" Width="28" Margin="0,0,6,0" IsVisible="{Binding ShowBack}"
@@ -178,10 +179,10 @@
                 <TextBlock Classes="icon secondary" Text="search" FontSize="16" Margin="8,0,2,0" />
               </TextBox.InnerLeftContent>
             </TextBox>
-            <Button Classes="ghost icon" Command="{Binding AddServerCommand}" ToolTip.Tip="Sunucu ekle (⌘N)">
+            <Button Classes="ghost icon" Command="{Binding AddServerCommand}" ToolTip.Tip="{v:KeyHint 'Sunucu ekle (⌘N)'}">
               <TextBlock Classes="icon" Text="add" />
             </Button>
-            <Button Classes="accent" Command="{Binding QuickConnectCommand}" ToolTip.Tip="Quick Connect (⌘K)">
+            <Button Classes="accent" Command="{Binding QuickConnectCommand}" ToolTip.Tip="{v:KeyHint 'Quick Connect (⌘K)'}">
               <StackPanel Orientation="Horizontal" Spacing="5">
                 <TextBlock Classes="icon" Text="bolt" FontSize="16" Foreground="White" />
                 <TextBlock Text="Quick Connect" VerticalAlignment="Center" />
@@ -191,7 +192,7 @@
             <Button Classes="ghost icon" Height="28" Command="{Binding ToggleThemeCommand}" ToolTip.Tip="Görünümü değiştir">
               <TextBlock Classes="icon" Text="{Binding ThemeIcon}" />
             </Button>
-            <Button Classes="ghost icon" Height="28" Command="{Binding OpenSettingsCommand}" ToolTip.Tip="Ayarlar (⌘,)">
+            <Button Classes="ghost icon" Height="28" Command="{Binding OpenSettingsCommand}" ToolTip.Tip="{v:KeyHint 'Ayarlar (⌘,)'}">
               <TextBlock Classes="icon" Text="settings" />
             </Button>
           </StackPanel>

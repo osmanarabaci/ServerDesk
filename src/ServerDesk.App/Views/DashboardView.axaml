@@ -65,8 +65,8 @@
             </ItemsControl>
             <Border Classes="cardrow" Padding="16,28" IsVisible="{Binding !HasAttention}">
               <StackPanel Spacing="6" HorizontalAlignment="Center">
-                <TextBlock Classes="icon tertiary" Text="check_circle" FontSize="28" HorizontalAlignment="Center" />
-                <TextBlock Text="Eşik aşan ya da erişilemeyen sunucu yok. CPU %85, RAM %90, disk %90 üstü burada listelenir."
+                <TextBlock Classes="icon tertiary" Text="{Binding NoAttentionIcon}" FontSize="28" HorizontalAlignment="Center" />
+                <TextBlock Text="{Binding NoAttentionText}"
                            FontSize="12" Classes="secondary" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="360" />
               </StackPanel>
             </Border>

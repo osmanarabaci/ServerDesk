@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:ServerDesk.App.Views"
              xmlns:vm="using:ServerDesk.App.ViewModels"
              x:Class="ServerDesk.App.Views.ServerEditorSheet"
              x:DataType="vm:ServerEditorViewModel">
@@ -77,7 +78,7 @@
               <TextBlock Text="Bağlantı ekle" FontSize="12" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
-          <TextBlock Text="Kimlikler kasadaki profillerden seçilir; yönetmek için kenar çubuğundaki kasa satırı (⌘⇧K)." FontSize="11" Classes="tertiary" TextWrapping="Wrap" />
+          <TextBlock Text="{v:KeyHint 'Kimlikler kasadaki profillerden seçilir; yönetmek için kenar çubuğundaki kasa satırı (⌘⇧K).'}" FontSize="11" Classes="tertiary" TextWrapping="Wrap" />
         </StackPanel>
 
         <TextBlock Grid.Row="6" Classes="formlabel" Text="Notlar" VerticalAlignment="Top" Margin="0,5,0,0" />

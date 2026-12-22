@@ -7,8 +7,9 @@
       <SolidColorBrush x:Key="SidebarBrush" Color="#ECECEE" />
       <SolidColorBrush x:Key="ToolbarBrush" Color="#F6F6F7" />
       <SolidColorBrush x:Key="LabelBrush" Color="#1D1D1F" />
-      <SolidColorBrush x:Key="Label2Brush" Color="#8F000000" />
-      <SolidColorBrush x:Key="Label3Brush" Color="#57000000" />
+      <SolidColorBrush x:Key="Label2Brush" Color="#A6000000" />
+      <!-- Secondary and tertiary text are darker than the design: small text needs 4.5:1 (the design gave 2.4:1). -->
+      <SolidColorBrush x:Key="Label3Brush" Color="#8C000000" />
       <SolidColorBrush x:Key="SepBrush" Color="#1A000000" />
       <SolidColorBrush x:Key="CtlBrush" Color="#FFFFFF" />
       <SolidColorBrush x:Key="CtlBorderBrush" Color="#29000000" />
@@ -31,8 +32,8 @@
       <SolidColorBrush x:Key="SidebarBrush" Color="#29292C" />
       <SolidColorBrush x:Key="ToolbarBrush" Color="#2A2A2D" />
       <SolidColorBrush x:Key="LabelBrush" Color="#E6FFFFFF" />
-      <SolidColorBrush x:Key="Label2Brush" Color="#8FFFFFFF" />
-      <SolidColorBrush x:Key="Label3Brush" Color="#52FFFFFF" />
+      <SolidColorBrush x:Key="Label2Brush" Color="#A6FFFFFF" />
+      <SolidColorBrush x:Key="Label3Brush" Color="#80FFFFFF" />
       <SolidColorBrush x:Key="SepBrush" Color="#1AFFFFFF" />
       <SolidColorBrush x:Key="CtlBrush" Color="#1CFFFFFF" />
       <SolidColorBrush x:Key="CtlBorderBrush" Color="#0FFFFFFF" />

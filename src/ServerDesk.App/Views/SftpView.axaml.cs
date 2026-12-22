@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Threading;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
@@ -93,5 +94,11 @@ public sealed partial class SftpView : UserControl
             await vm.DownloadRowsAsync(RemoteList.SelectedItems!.OfType<FileRow>().ToList());
         else if (sender == RemoteList && pane is null && e.DataTransfer.TryGetFiles() is { } files)
             await vm.UploadPathsAsync(files.Select(f => f.TryGetLocalPath()).OfType<string>().ToList());
+    }
+
+    /// <summary>A path longer than the header shows its end: the current folder matters more than the root.</summary>
+    private void OnCrumbsSizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        if (sender is Control { Parent: ScrollViewer viewer }) Dispatcher.UIThread.Post(() => viewer.Offset = new Avalonia.Vector(viewer.Extent.Width, 0));
     }
 }

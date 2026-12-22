@@ -20,7 +20,7 @@
 
   <DockPanel>
     <!-- Server picker -->
-    <Border DockPanel.Dock="Top" Padding="16,10" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.5">
+    <Border DockPanel.Dock="Top" Padding="16,10" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.6">
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
           <TextBlock Classes="secondary" FontSize="11.5" VerticalAlignment="Center" Text="{Binding StatusText}" MaxWidth="420" TextTrimming="CharacterEllipsis" />
@@ -54,7 +54,7 @@
     </Border>
 
     <!-- Transfers -->
-    <Border DockPanel.Dock="Bottom" Height="170" Background="{DynamicResource ToolbarBrush}" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0.5,0,0">
+    <Border DockPanel.Dock="Bottom" Height="170" Background="{DynamicResource ToolbarBrush}" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0.6,0,0">
       <DockPanel Margin="16,8,16,6">
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
           <Button DockPanel.Dock="Right" Classes="ghost" Height="20" Padding="8,0" FontSize="11.5" Content="Bitenleri temizle"
@@ -89,16 +89,16 @@
       <!-- This computer -->
       <Border Classes="card">
         <DockPanel>
-          <Border DockPanel.Dock="Top" Padding="10,8" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.5">
+          <Border DockPanel.Dock="Top" Padding="10,8" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.6">
             <DockPanel>
               <Button DockPanel.Dock="Right" Classes="ghost icon" Command="{Binding LocalUpCommand}" ToolTip.Tip="Üst klasör">
                 <TextBlock Classes="icon" Text="arrow_upward" />
               </Button>
-              <StackPanel Orientation="Horizontal" Spacing="6">
+              <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="6">
                 <TextBlock Classes="icon secondary" Text="laptop_mac" VerticalAlignment="Center" />
-                <TextBlock Text="Bu bilgisayar" FontWeight="SemiBold" VerticalAlignment="Center" />
-                <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" MaxWidth="320">
-                  <ItemsControl ItemsSource="{Binding LocalCrumbs}" VerticalAlignment="Center">
+                <TextBlock Grid.Column="1" Text="Bu bilgisayar" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <ScrollViewer Grid.Column="2" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+                  <ItemsControl ItemsSource="{Binding LocalCrumbs}" SizeChanged="OnCrumbsSizeChanged" VerticalAlignment="Center">
                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="files:PathCrumb">
@@ -109,7 +109,7 @@
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
                 </ScrollViewer>
-              </StackPanel>
+              </Grid>
             </DockPanel>
           </Border>
           <ListBox x:Name="LocalList" Classes="plain" ItemsSource="{Binding LocalEntries}" SelectionMode="Multiple" Padding="6,4" DragDrop.AllowDrop="True" />
@@ -130,7 +130,7 @@
       <!-- Server -->
       <Border Grid.Column="2" Classes="card">
         <DockPanel>
-          <Border DockPanel.Dock="Top" Padding="10,8" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.5">
+          <Border DockPanel.Dock="Top" Padding="10,8" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,0.6">
             <DockPanel>
               <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" IsEnabled="{Binding IsConnected}">
                 <Button Classes="ghost icon" Command="{Binding NewRemoteFolderCommand}" ToolTip.Tip="Yeni klasör">
@@ -143,12 +143,12 @@
                   <TextBlock Classes="icon" Text="arrow_upward" />
                 </Button>
               </StackPanel>
-              <StackPanel Orientation="Horizontal" Spacing="6">
+              <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="6">
                 <TextBlock Classes="icon secondary" Text="dns" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding SelectedTarget.Server.Name, FallbackValue='Sunucu'}" FontWeight="SemiBold" VerticalAlignment="Center"
+                <TextBlock Grid.Column="1" Text="{Binding SelectedTarget.Server.Name, FallbackValue='Sunucu'}" FontWeight="SemiBold" VerticalAlignment="Center"
                            MaxWidth="180" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SelectedTarget.Server.Name}" />
-                <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" MaxWidth="300">
-                  <ItemsControl ItemsSource="{Binding RemoteCrumbs}" VerticalAlignment="Center">
+                <ScrollViewer Grid.Column="2" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+                  <ItemsControl ItemsSource="{Binding RemoteCrumbs}" SizeChanged="OnCrumbsSizeChanged" VerticalAlignment="Center">
                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="files:PathCrumb">
@@ -159,7 +159,7 @@
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
                 </ScrollViewer>
-              </StackPanel>
+              </Grid>
             </DockPanel>
           </Border>
           <Panel>
