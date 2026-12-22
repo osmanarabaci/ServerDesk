@@ -217,4 +217,41 @@ public sealed class RobustnessTests
         Assert.NotEmpty(icons);
         Assert.All(icons, b => Assert.False(string.IsNullOrWhiteSpace(Avalonia.Automation.AutomationProperties.GetName(b))));
     }
+
+    [AvaloniaFact]
+    public async Task HostKeys_TwoKeysOfOneServer_SecondIsAskedAgainAsChanged()
+    {
+        await using var app = await ShellHarness.StartAsync();
+        var first = ((ISshHost)app.Shell).VerifyHostKeyAsync(new SshHostKey("10.0.0.1", 22, "ssh-ed25519", "SHA256:bir"));
+        var second = ((ISshHost)app.Shell).VerifyHostKeyAsync(new SshHostKey("10.0.0.1", 22, "ssh-ed25519", "SHA256:iki"));
+        await WaitAsync(() => app.Shell.Prompt is HostKeyPromptViewModel { Fingerprint: "SHA256:bir" });
+        ((HostKeyPromptViewModel)app.Shell.Prompt!).TrustCommand.Execute(null);
+        await WaitAsync(() => app.Shell.Prompt is HostKeyPromptViewModel { Fingerprint: "SHA256:iki" } && first.IsCompleted);
+
+        ((HostKeyPromptViewModel)app.Shell.Prompt!).TrustCommand.Execute(null); // whatever the outdated text said
+        await WaitAsync(() => app.Shell.Prompt is HostKeyPromptViewModel { Fingerprint: "SHA256:iki", IsChanged: true });
+        Assert.False(second.IsCompleted);
+        ((HostKeyPromptViewModel)app.Shell.Prompt!).RejectCommand.Execute(null);
+
+        Assert.True(await first);
+        Assert.False(await second);
+        Assert.Equal("SHA256:bir", Assert.Single(app.Vault.KnownHosts).Fingerprint);
+    }
+
+    [AvaloniaFact]
+    public async Task HostKey_CannotBeTrustedTheMomentItAppears()
+    {
+        await using var app = await ShellHarness.StartAsync();
+        var check = ((ISshHost)app.Shell).VerifyHostKeyAsync(new SshHostKey("10.0.0.1", 22, "ssh-ed25519", "SHA256:bir"));
+        await WaitAsync(() => app.Shell.Prompt is HostKeyPromptViewModel);
+        var prompt = (HostKeyPromptViewModel)app.Shell.Prompt!;
+
+        Assert.False(prompt.TrustCommand.CanExecute(null));
+        Assert.True(prompt.RejectCommand.CanExecute(null));
+        await WaitAsync(() => prompt.TrustCommand.CanExecute(null));
+
+        prompt.TrustCommand.Execute(null);
+        await WaitAsync(() => check.IsCompleted);
+        Assert.True(await check);
+    }
 }

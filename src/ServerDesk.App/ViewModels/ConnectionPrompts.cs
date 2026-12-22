@@ -70,7 +70,31 @@ public sealed partial class HostKeyPromptViewModel : ObservableObject, IPrompt<b
 
     public Task<bool> Result => _result.Task;
 
-    [RelayCommand]
+    /// <summary>How long a question must be on screen before it can be accepted.</summary>
+    internal static readonly TimeSpan ArmDelay = TimeSpan.FromMilliseconds(800);
+
+    /// <summary>
+    /// False right after the question appears: a click or key meant for what was on screen before
+    /// must not trust a server.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(TrustCommand))]
+    public partial bool IsArmed { get; private set; }
+
+    private int _shown;
+
+    /// <summary>The question came on screen (again); the delay starts over.</summary>
+    internal void Shown()
+    {
+        IsArmed = false;
+        var shown = ++_shown;
+        Avalonia.Threading.DispatcherTimer.RunOnce(() =>
+        {
+            if (shown == _shown) IsArmed = true;
+        }, ArmDelay);
+    }
+
+    [RelayCommand(CanExecute = nameof(IsArmed))]
     private void Trust() => _result.TrySetResult(true);
 
     [RelayCommand]

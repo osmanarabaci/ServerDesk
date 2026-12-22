@@ -2,7 +2,6 @@ using System.Security.Cryptography;
 using System.Text;
 using Renci.SshNet;
 using Renci.SshNet.Common;
-using Renci.SshNet.Sftp;
 using ServerDesk.Core.Commands;
 using ServerDesk.Core.Files;
 using ServerDesk.Infrastructure.Ssh;
@@ -185,8 +184,12 @@ public sealed class SftpSession : IDisposable
             var source = File.OpenRead(localPath);
             await using (source.ConfigureAwait(false))
             {
+                // Replacing a file keeps its permissions, and they already apply while the content arrives.
+                var mode = await ModeAsync(remotePath, cancellationToken).ConfigureAwait(false);
+                var restoreMode = mode is { } existing && await CreatePrivateAsync(partial, existing, cancellationToken).ConfigureAwait(false);
                 await Sftp.UploadFileAsync(source, partial, true, new Forward<UploadFileProgressReport>(r => progress.Report((long)r.TotalBytesUploaded)),
                     cancellationToken).ConfigureAwait(false);
+                if (restoreMode) await SetModeAsync(partial, mode!.Value, cancellationToken).ConfigureAwait(false);
             }
             await ReplaceAsync(partial, remotePath, cancellationToken).ConfigureAwait(false);
         }
@@ -289,32 +292,56 @@ public sealed class SftpSession : IDisposable
         }
     }
 
-    /// <summary>
-    /// Gives the upload the permissions of the file it replaces: a new file gets the server's default
-    /// (often world-readable), which would open up a key file or drop a script's execute bit.
-    /// </summary>
-    private async Task CopyPermissionsAsync(string target, string partial, CancellationToken cancellationToken)
+    private const int OwnerOnly = 0b110_000_000;
+
+    /// <summary>Permission bits of a file; null when there is no such file (or a link that leads nowhere).</summary>
+    private async Task<int?> ModeAsync(string path, CancellationToken cancellationToken)
     {
-        SftpFileAttributes existing;
         try
         {
-            existing = await Sftp.GetAttributesAsync(target, cancellationToken).ConfigureAwait(false);
+            var a = await Sftp.GetAttributesAsync(path, cancellationToken).ConfigureAwait(false);
+            if (a.IsSymbolicLink) return null;
+            ReadOnlySpan<bool> bits =
+            [
+                a.OwnerCanRead, a.OwnerCanWrite, a.OwnerCanExecute,
+                a.GroupCanRead, a.GroupCanWrite, a.GroupCanExecute,
+                a.OthersCanRead, a.OthersCanWrite, a.OthersCanExecute,
+            ];
+            var mode = 0;
+            foreach (var bit in bits) mode = (mode << 1) | (bit ? 1 : 0);
+            return mode;
         }
         catch (SftpPathNotFoundException)
         {
-            return;
+            return null;
         }
-        static short Digit(bool read, bool write, bool execute) => (short)((read ? 4 : 0) + (write ? 2 : 0) + (execute ? 1 : 0));
-        var mode = (short)(Digit(existing.OwnerCanRead, existing.OwnerCanWrite, existing.OwnerCanExecute) * 100
-                           + Digit(existing.GroupCanRead, existing.GroupCanWrite, existing.GroupCanExecute) * 10
-                           + Digit(existing.OthersCanRead, existing.OthersCanWrite, existing.OthersCanExecute));
+    }
+
+    /// <summary>SSH.NET takes the mode as octal digits written in decimal (600, 755).</summary>
+    private Task SetModeAsync(string path, int mode, CancellationToken cancellationToken) =>
+        Task.Run(() => Sftp.ChangePermissions(path, (short)(((mode >> 6) & 7) * 100 + ((mode >> 3) & 7) * 10 + (mode & 7))), cancellationToken);
+
+    /// <summary>
+    /// Creates the partial file for replacing a file with <paramref name="mode"/>, readable by the owner
+    /// only before anything is written: a new file gets the server's default, often world-readable,
+    /// which would expose a key file. Returns whether the server lets us set permissions.
+    /// </summary>
+    /// <exception cref="SftpOperationException">The new file would be open to more users than the old one.</exception>
+    private async Task<bool> CreatePrivateAsync(string partial, int mode, CancellationToken cancellationToken)
+    {
+        await Task.Run(() => Sftp.Create(partial).Dispose(), cancellationToken).ConfigureAwait(false);
         try
         {
-            await Task.Run(() => Sftp.ChangePermissions(partial, mode), cancellationToken).ConfigureAwait(false);
+            await SetModeAsync(partial, OwnerOnly, cancellationToken).ConfigureAwait(false);
+            return true;
         }
         catch (SshException ex) when (ex is not SshConnectionException)
         {
-            // Servers without chmod (Windows, object-storage gateways) refuse it; the upload itself is fine.
+            // Servers without chmod (Windows, object-storage gateways) refuse it. Fine unless it widens access.
+            var actual = await ModeAsync(partial, cancellationToken).ConfigureAwait(false) ?? 0;
+            if ((actual & ~mode & 0b111_111) != 0)
+                throw new SftpOperationException("Var olan dosyanın izinleri korunamadı; dosyanın üzerine yazılmadı.", ex);
+            return false;
         }
     }
 
@@ -324,7 +351,6 @@ public sealed class SftpSession : IDisposable
     /// </summary>
     private async Task ReplaceAsync(string partial, string target, CancellationToken cancellationToken)
     {
-        await CopyPermissionsAsync(target, partial, cancellationToken).ConfigureAwait(false);
         try
         {
             await Task.Run(() => Sftp.RenameFile(partial, target, isPosix: true), cancellationToken).ConfigureAwait(false);

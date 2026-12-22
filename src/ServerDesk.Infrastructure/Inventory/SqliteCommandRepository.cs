@@ -87,8 +87,11 @@ public sealed class SqliteCommandRepository : ICommandRepository
         }
     }
 
-    public Task ClearHistoryAsync(CancellationToken cancellationToken = default) =>
-        ExecuteAsync("DELETE FROM command_history;", null, "", cancellationToken);
+    public async Task ClearHistoryAsync(CancellationToken cancellationToken = default)
+    {
+        await ExecuteAsync("DELETE FROM command_history;", null, "", cancellationToken).ConfigureAwait(false);
+        _database.DeleteBackups(); // a copy from before an upgrade still has the history
+    }
 
     public Task SavePatternAsync(CriticalPattern pattern, CancellationToken cancellationToken = default)
     {

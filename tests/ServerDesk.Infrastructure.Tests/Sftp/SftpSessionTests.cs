@@ -180,8 +180,14 @@ public sealed class SftpSessionTests : IAsyncLifetime
         {
             await RunAsync($"chmod {mode} '{remote}'");
             var source = LocalFile($"yeni-{mode}.bin", 200 + mode[0]);
-            await Session.UploadAsync(source, remote, Ignore, Token);
+            // While the content arrives the partial file is already closed to others.
+            var during = "";
+            await Session.UploadAsync(source, remote, new SyncProgress(_ =>
+            {
+                if (during.Length == 0) during = RunAsync($"stat -c %a '{remote}{FileNames.PartialSuffix}'").GetAwaiter().GetResult();
+            }), Token);
 
+            Assert.Equal("600", during);
             Assert.Equal(mode, await RunAsync($"stat -c %a '{remote}'"));
             Assert.Equal(VerificationKind.Sha256, (await Session.VerifyAsync(source, remote, Token)).Kind);
         }

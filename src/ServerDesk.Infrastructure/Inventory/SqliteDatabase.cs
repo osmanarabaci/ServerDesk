@@ -51,6 +51,8 @@ public sealed class SqliteDatabase
                 throw new InvalidOperationException(
                     $"Veritabanı şema sürümü {current}, bu sürüm en fazla {LatestVersion} destekliyor.");
 
+            // Upgraded by an earlier start and opening fine: the copy has done its job.
+            if (current == LatestVersion) DeleteBackups();
             if (current > 0 && current < LatestVersion) await BackupAsync(connection, current, cancellationToken).ConfigureAwait(false);
 
             foreach (var migration in Migrations().Where(m => m.Version > current).OrderBy(m => m.Version))
@@ -72,11 +74,32 @@ public sealed class SqliteDatabase
     internal static string BackupPath(string path, int version) =>
         string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{path}.v{version}.bak");
 
-    /// <summary>A consistent copy (WAL included) before the schema changes, in case an upgrade goes wrong.</summary>
+    /// <summary>
+    /// Removes the copies made before upgrades. They hold everything the database held, so clearing the
+    /// command history must clear them too.
+    /// </summary>
+    internal void DeleteBackups()
+    {
+        try
+        {
+            foreach (var backup in Directory.EnumerateFiles(Path.GetDirectoryName(Path.GetFullPath(_path))!, Path.GetFileName(_path) + ".v*.bak"))
+                File.Delete(backup);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // In use; the next start tries again.
+        }
+    }
+
+    /// <summary>A consistent copy (WAL included) before the schema changes, in case an upgrade goes wrong. Kept until the next start.</summary>
     private async Task BackupAsync(SqliteConnection connection, int version, CancellationToken cancellationToken)
     {
         var backup = BackupPath(_path, version);
-        File.Delete(backup); // VACUUM INTO refuses an existing file (an earlier attempt)
+        File.Delete(backup); // an earlier attempt
+        // VACUUM INTO accepts an empty file: created first so that only this user can ever read it.
+        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+        if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        await new FileStream(backup, options).DisposeAsync().ConfigureAwait(false);
         var command = connection.CreateCommand();
         await using (command.ConfigureAwait(false))
         {

@@ -130,6 +130,8 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
     [NotifyPropertyChangedFor(nameof(HasSheet), nameof(ActiveSheet))]
     public partial object? Prompt { get; private set; }
 
+    partial void OnPromptChanged(object? value) => (value as HostKeyPromptViewModel)?.Shown();
+
     public SftpViewModel Sftp { get; }
 
     public DatabasesViewModel Databases { get; }
@@ -1293,20 +1295,41 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
     private Task<bool> VerifyCertificateAsync(Infrastructure.Rdp.RdpCertificate certificate) =>
         VerifyTrustAsync(certificate.Host, certificate.Port, "x509-sha256", certificate.Fingerprint, isCertificate: true, certificate.Subject);
 
+    /// <summary>Trust questions in progress; several tabs asking about the same key share one answer.</summary>
+    private readonly Dictionary<(string Host, int Port, string Algorithm, string Fingerprint), Task<bool>> _trustChecks = [];
+
     private Task<bool> VerifyTrustAsync(string host, int port, string algorithm, string fingerprint, bool isCertificate, string? subject) =>
         Dispatcher.UIThread.InvokeAsync(async () =>
+        {
+            var key = (host, port, algorithm, fingerprint);
+            if (_trustChecks.TryGetValue(key, out var running)) return await running;
+            var check = AskTrustAsync(host, port, algorithm, fingerprint, isCertificate, subject);
+            if (check.IsCompleted) return await check;
+            _trustChecks[key] = check;
+            try
+            {
+                return await check;
+            }
+            finally
+            {
+                _trustChecks.Remove(key);
+            }
+        });
+
+    private async Task<bool> AskTrustAsync(string host, int port, string algorithm, string fingerprint, bool isCertificate, string? subject)
+    {
+        while (true)
         {
             // While locked the known hosts are not readable, so every server would look new.
             if (!_vault.IsUnlocked) return false;
             var verdict = _vault.VerifyHostKey(host, port, algorithm, fingerprint);
             if (verdict.Status == Core.Vault.HostKeyStatus.Trusted) return true;
-
-            // Another tab is already asking about this very key: one answer serves both.
-            if (_prompts.OfType<HostKeyPromptViewModel>().FirstOrDefault(p => p.Host == host && p.Port == port && p.Algorithm == algorithm
-                                                                              && p.Fingerprint == fingerprint) is { } asked)
-                return await asked.Result;
-
             if (!await PromptAsync(new HostKeyPromptViewModel(host, port, algorithm, fingerprint, verdict, isCertificate, subject))) return false;
+
+            // The question may have waited behind others: if another key of this server was accepted meanwhile,
+            // the answer was given to an outdated text ("first connection"), so ask again with the warning.
+            if (!_vault.IsUnlocked) return false;
+            if (_vault.VerifyHostKey(host, port, algorithm, fingerprint) != verdict) continue;
             try
             {
                 await _vault.TrustHostAsync(new Core.Vault.KnownHost(host, port, algorithm, fingerprint, DateTimeOffset.Now));
@@ -1322,7 +1345,8 @@ public sealed partial class ShellViewModel : ObservableObject, IShellNavigator, 
                 ShowToast($"Host key kasaya kaydedilemedi: {ex.Message}");
                 return false;
             }
-        });
+        }
+    }
 
     private void SaveSessionToInventory(SessionViewModel session)
     {

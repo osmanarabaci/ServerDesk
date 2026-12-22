@@ -252,5 +252,16 @@ public sealed class SqliteInventoryRepositoryTests : IAsyncLifetime
         await using var kept = await copy.OpenAsync(Token);
         Assert.Equal(SqliteDatabase.LatestVersion - 1, await SqliteDatabase.UserVersionAsync(kept, Token));
         Assert.Equal(42, await kept.ExecuteScalarAsync<long>("SELECT x FROM marker;"));
+        var file = SqliteDatabase.BackupPath(path, SqliteDatabase.LatestVersion - 1);
+        if (!OperatingSystem.IsWindows()) Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(file));
+
+        // Clearing the command history also clears it from the copy; so does the next good start.
+        await kept.CloseAsync();
+        SqliteConnection.ClearAllPools();
+        await new SqliteCommandRepository(old).ClearHistoryAsync(Token);
+        Assert.False(File.Exists(file));
+        await File.WriteAllTextAsync(file, "x", Token);
+        await old.MigrateAsync(Token);
+        Assert.False(File.Exists(file));
     }
 }
